@@ -1,0 +1,22 @@
+name: build-and-test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Restaurer les paquets NuGet
+        run: dotnet restore src/SuiviDeClasse.Host/SuiviDeClasse.Host.csproj
+
+      - name: Compiler l'hôte (inclut Core et Data)
+        run: dotnet build src/SuiviDeClasse.Host/SuiviDeClasse.Host.csproj -c Release --no-restore
+
+      - name: Exécuter les tests
+        run: dotnet test tests/SuiviDeClasse.Core.Tests/SuiviDeClasse.Core.Tests.csproj -c Release
