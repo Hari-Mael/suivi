@@ -44,9 +44,7 @@ namespace SuiviDeClasse.Host
             catch (Exception error)
             {
                 MessageBox.Show(
-                    "Impossible d'afficher l'interface.\n\n" + error.Message + "\n\n" +
-                    "Vérifie que le dossier WebView2Runtime (runtime 109 correspondant à ton Windows " +
-                    "32 ou 64 bits) est bien placé à côté de SuiviDeClasse.exe.",
+                    "Impossible d'afficher l'interface.\n\n" + error.Message + "\n\n" + HelpMessage(),
                     "Suivi de classe", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 Close();
             }
@@ -55,7 +53,7 @@ namespace SuiviDeClasse.Host
         private async Task InitializeWebViewAsync()
         {
             CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(
-                FixedRuntimeDirectory(), WebView2DataDirectory());
+                RuntimeDirectory(), WebView2DataDirectory());
             await webView.EnsureCoreWebView2Async(environment);
 
             CoreWebView2 core = webView.CoreWebView2;
@@ -86,10 +84,36 @@ namespace SuiviDeClasse.Host
             webView.CoreWebView2.PostWebMessageAsJson(bridge.Handle(request));
         }
 
-        private static string FixedRuntimeDirectory()
+        private static bool IsWindows7()
         {
+            Version version = Environment.OSVersion.Version;
+            return version.Major == 6 && version.Minor == 1;
+        }
+
+        private static string RuntimeDirectory()
+        {
+            if (!IsWindows7())
+            {
+                return null;
+            }
+
             string directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
-            return Directory.Exists(directory) ? directory : null;
+            if (!Directory.Exists(directory))
+            {
+                throw new DirectoryNotFoundException("Dossier WebView2Runtime absent sur Windows 7.");
+            }
+            return directory;
+        }
+
+        private static string HelpMessage()
+        {
+            if (IsWindows7())
+            {
+                return "Sur Windows 7, vérifie que le dossier WebView2Runtime (runtime 109 " +
+                       "correspondant à ton Windows 32 ou 64 bits) est bien placé à côté de SuiviDeClasse.exe.";
+            }
+            return "Sur Windows 10 ou 11, l'interface utilise le moteur WebView2 installé avec Edge. " +
+                   "S'il manque, installe « WebView2 Runtime Evergreen » depuis le site Microsoft WebView2.";
         }
 
         private static string WebView2DataDirectory()
