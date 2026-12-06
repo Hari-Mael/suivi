@@ -31,8 +31,25 @@ namespace SuiviDeClasse.Host
             bridge = new BridgeHost(store, new StudentRules());
 
             Controls.Add(webView);
-            Load += async (sender, args) => await InitializeWebViewAsync();
+            Load += async (sender, args) => await InitializeSafelyAsync();
             FormClosed += (sender, args) => store.Dispose();
+        }
+
+        private async Task InitializeSafelyAsync()
+        {
+            try
+            {
+                await InitializeWebViewAsync();
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(
+                    "Impossible d'afficher l'interface.\n\n" + error.Message + "\n\n" +
+                    "Vérifie que le dossier WebView2Runtime (runtime 109 correspondant à ton Windows " +
+                    "32 ou 64 bits) est bien placé à côté de SuiviDeClasse.exe.",
+                    "Suivi de classe", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+            }
         }
 
         private async Task InitializeWebViewAsync()
