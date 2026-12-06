@@ -20,3 +20,9 @@ jobs:
 
       - name: Exécuter les tests
         run: dotnet test tests/SuiviDeClasse.Core.Tests/SuiviDeClasse.Core.Tests.csproj -c Release
+
+      - name: Archiver l'application Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: suivi-de-classe-windows
+          path: src/SuiviDeClasse.Host/bin/Release/net48/
