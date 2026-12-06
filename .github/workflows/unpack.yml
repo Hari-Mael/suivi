@@ -15,6 +15,7 @@ jobs:
       - name: Dézipper suivi-host.zip
         run: |
           unzip -q suivi-host.zip
+          rm -rf suivi-host/.github/workflows
           cp -r suivi-host/. .
           rm -rf suivi-host suivi-host.zip
 
