@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi de classe</title>
+</head>
+<body>
+<p id="status">Connexion au noyau…</p>
+<script src="bridge.js"></script>
+<script>
+suiviBridge.call("limits.status", ["5ème 1"])
+    .then(function (status) {
+        document.getElementById("status").textContent =
+            "Noyau connecté : " + status.total + " élèves sur " + status.totalMax + " autorisés.";
+    })
+    .catch(function (error) {
+        document.getElementById("status").textContent = "Erreur : " + error.message;
+    });
+</script>
+</body>
+</html>

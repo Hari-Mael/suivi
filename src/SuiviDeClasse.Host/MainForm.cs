@@ -1,0 +1,85 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using SuiviDeClasse.Core.Rules;
+using SuiviDeClasse.Data;
+
+namespace SuiviDeClasse.Host
+{
+    public sealed class MainForm : Form
+    {
+        private const string AppHost = "suivi.local";
+
+        private readonly WebView2 webView = new WebView2 { Dock = DockStyle.Fill };
+        private readonly SqliteStudentStore store;
+        private readonly BridgeHost bridge;
+
+        public MainForm()
+        {
+            Text = "Suivi de classe";
+            Width = 1280;
+            Height = 800;
+
+            string dataDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SuiviDeClasse");
+            Directory.CreateDirectory(dataDirectory);
+
+            store = new SqliteStudentStore(Path.Combine(dataDirectory, "suivi.db"));
+            bridge = new BridgeHost(store, new StudentRules());
+
+            Controls.Add(webView);
+            Load += async (sender, args) => await InitializeWebViewAsync();
+            FormClosed += (sender, args) => store.Dispose();
+        }
+
+        private async Task InitializeWebViewAsync()
+        {
+            CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(
+                FixedRuntimeDirectory(), WebView2DataDirectory());
+            await webView.EnsureCoreWebView2Async(environment);
+
+            CoreWebView2 core = webView.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.SetVirtualHostNameToFolderMapping(
+                AppHost,
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Web"),
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            core.NavigationStarting += (sender, args) =>
+            {
+                if (!args.Uri.StartsWith("https://" + AppHost + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    args.Cancel = true;
+                }
+            };
+            core.NewWindowRequested += (sender, args) => args.Handled = true;
+            core.WebMessageReceived += OnWebMessageReceived;
+
+            core.Navigate("https://" + AppHost + "/index.html");
+        }
+
+        private void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs args)
+        {
+            string request = args.TryGetWebMessageAsString();
+            webView.CoreWebView2.PostWebMessageAsJson(bridge.Handle(request));
+        }
+
+        private static string FixedRuntimeDirectory()
+        {
+            string directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
+            return Directory.Exists(directory) ? directory : null;
+        }
+
+        private static string WebView2DataDirectory()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "SuiviDeClasse", "WebView2");
+        }
+    }
+}

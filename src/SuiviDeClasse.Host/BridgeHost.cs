@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using SuiviDeClasse.Core.Documents;
+using SuiviDeClasse.Core.Models;
+using SuiviDeClasse.Core.Persistence;
+using SuiviDeClasse.Core.Rules;
+using SuiviDeClasse.Core.Services;
+
+namespace SuiviDeClasse.Host
+{
+    public sealed class BridgeHost
+    {
+        private readonly IStudentStore store;
+        private readonly StudentRules rules;
+        private readonly StudentService students;
+        private readonly Dictionary<string, Func<JArray, object>> routes;
+
+        public BridgeHost(IStudentStore store, StudentRules rules)
+        {
+            this.store = store ?? throw new ArgumentNullException(nameof(store));
+            this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            students = new StudentService(store, rules);
+
+            routes = new Dictionary<string, Func<JArray, object>>
+            {
+                { "students.listByClass", args => students.ListByClass(Arg<string>(args, 0)) },
+                { "students.add", args => students.Add(Arg<Student>(args, 0)) },
+                { "students.update", args => students.Update(Arg<Student>(args, 0)) },
+                { "students.move", args => students.Move(Arg<string>(args, 0), Arg<string>(args, 1)) },
+                { "students.remove", args => { students.Remove(Arg<string>(args, 0)); return null; } },
+                { "students.import", args => students.Import(
+                    Arg<List<Dictionary<string, string>>>(args, 0),
+                    Arg<string>(args, 1),
+                    Arg<List<string>>(args, 2)) },
+                { "limits.status", args => LimitStatus(Arg<string>(args, 0)) },
+                { "documents.manualLabels", args => TemplateRenderer.ManualLabels(Arg<string>(args, 0)) },
+                { "documents.fill", args => TemplateRenderer.Fill(
+                    Arg<string>(args, 0),
+                    Arg<Dictionary<string, string>>(args, 1),
+                    Arg<Dictionary<string, string>>(args, 2)) }
+            };
+        }
+
+        public string Handle(string requestJson)
+        {
+            JToken requestId = null;
+            try
+            {
+                JObject request = JObject.Parse(requestJson);
+                requestId = request["id"];
+                string method = request.Value<string>("method") ?? string.Empty;
+                JArray args = request["args"] as JArray ?? new JArray();
+
+                Func<JArray, object> route;
+                if (!routes.TryGetValue(method, out route))
+                {
+                    throw new InvalidOperationException("Méthode inconnue : " + method);
+                }
+
+                object result = route(args);
+                return JsonConvert.SerializeObject(new { id = requestId, ok = true, result = result });
+            }
+            catch (Exception error)
+            {
+                return JsonConvert.SerializeObject(new { id = requestId, ok = false, error = error.Message });
+            }
+        }
+
+        private object LimitStatus(string className)
+        {
+            return new
+            {
+                total = store.CountTotal(),
+                totalMax = rules.TotalMax,
+                inClass = store.CountInClass(className),
+                classMax = rules.ClassMax,
+                classMin = rules.ClassMin,
+                belowMinimum = rules.IsBelowClassMinimum(store, className)
+            };
+        }
+
+        private static T Arg<T>(JArray args, int index)
+        {
+            if (args.Count <= index)
+            {
+                throw new ArgumentException("Argument manquant : " + index);
+            }
+            return args[index].ToObject<T>();
+        }
+    }
+}
