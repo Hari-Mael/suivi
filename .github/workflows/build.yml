@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-and-test:
     runs-on: windows-latest
     steps:
       - name: Récupérer le code
@@ -15,14 +15,49 @@ jobs:
       - name: Restaurer les paquets NuGet
         run: dotnet restore src/SuiviDeClasse.Host/SuiviDeClasse.Host.csproj
 
-      - name: Compiler l'hôte (inclut Core et Data)
+      - name: Compiler l'hôte
         run: dotnet build src/SuiviDeClasse.Host/SuiviDeClasse.Host.csproj -c Release --no-restore
 
       - name: Exécuter les tests
         run: dotnet test tests/SuiviDeClasse.Core.Tests/SuiviDeClasse.Core.Tests.csproj -c Release
 
-      - name: Archiver l'application Windows
+  installer:
+    needs: build-and-test
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Restaurer et compiler l'application
+        run: |
+          dotnet restore src/SuiviDeClasse.Host/SuiviDeClasse.Host.csproj
+          dotnet build src/SuiviDeClasse.Host/SuiviDeClasse.Host.csproj -c Release --no-restore
+
+      - name: Préparer le dossier de l'application
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/app | Out-Null
+          Copy-Item -Path src/SuiviDeClasse.Host/bin/Release/net48/* -Destination dist/app -Recurse -Force
+          Remove-Item -Path dist/app/*.pdb -ErrorAction SilentlyContinue
+
+      - name: Télécharger .NET 4.8, Visual C++ et WebView2 109
+        shell: pwsh
+        run: ./installer/Get-Dependencies.ps1 -Arch ${{ matrix.arch }} -OutDir deps
+
+      - name: Installer Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Créer l'installeur
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DArch=${{ matrix.arch }}" installer/SuiviDeClasse.iss
+
+      - name: Publier l'installeur
         uses: actions/upload-artifact@v4
         with:
-          name: suivi-de-classe-windows
-          path: src/SuiviDeClasse.Host/bin/Release/net48/
+          name: SuiviDeClasse-Setup-${{ matrix.arch }}
+          path: output/SuiviDeClasse-Setup-${{ matrix.arch }}.exe
