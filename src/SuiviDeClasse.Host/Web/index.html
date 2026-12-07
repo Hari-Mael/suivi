@@ -236,7 +236,7 @@ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6
 };
 const svg=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[n]+'</svg>';
 const mk=(p,n)=>Array.from({length:n},(_,i)=>p+(i+1));
-let LEVELS=(S.levels&&S.levels.length)?S.levels:[{n:'5ème',c:mk('5ème ',3)},{n:'4ème',c:mk('4ème ',3)},{n:'2nde',c:mk('2nde ',4)},{n:'1ère L',c:mk('1ère L',2)},{n:'1ère S',c:mk('1ère S',2)}];
+let LEVELS=migratePrimaryLevels((S.levels&&S.levels.length)?S.levels:defLevels());
 let ALL=LEVELS.flatMap(l=>l.c);
 const COL=['#ffc247','#2de2b7','#ff5fb0','#82aaff','#c792ea'];
 const SUBJ=(S.subjects&&Object.keys(S.subjects).length)?S.subjects:{'Mathématiques':4,'Français':4,'Anglais':3,'Histoire-Géo':3,'SVT':2,'Physique-Chimie':3,'EPS':1,'Informatique':2};
@@ -1380,7 +1380,7 @@ const LI={en:0,de:1,es:2,ru:3,th:4};
 const LANGS=[['fr','Français'],['en','English'],['de','Deutsch'],['es','Español'],['ru','Русский'],['th','ไทย']];
 const OK='Modification apportée et appliquée.';
 const PRESETS=[{n:'6ème',c:mk('6ème ',3)},{n:'3ème',c:mk('3ème ',3)},{n:'Terminale L',c:mk('TL',2)},{n:'Terminale S',c:mk('TS',2)}];
-const ORDER=['6ème','5ème','4ème','3ème','2nde','1ère L','1ère S','Terminale L','Terminale S'];
+const ORDER=['Petit Section','Grande Section','CP1','CE1','CE2','CM1','CM2','6ème','5ème','4ème','3ème','2nde','1ère L','1ère S','Terminale L','Terminale S'];
 const rank=n=>{const i=ORDER.indexOf(n);return i<0?99:i};
 const D={};
 const PAT=[];
@@ -1760,7 +1760,17 @@ stored=await hash(d.n1);
 lsSet(CK,stored);
 lockApp('Mot de passe modifié. Reconnectez-vous pour appliquer la modification.');
 }
-function defLevels(){return [{n:'5ème',c:mk('5ème ',3)},{n:'4ème',c:mk('4ème ',3)},{n:'2nde',c:mk('2nde ',4)},{n:'1ère L',c:mk('1ère L',2)},{n:'1ère S',c:mk('1ère S',2)}]}
+function letters(prefix){return ['a','b','c'].map(x=>prefix+x)}
+function primaryLevels(){return [{n:'Petit Section',c:letters('PS')},{n:'Grande Section',c:letters('GS')},{n:'CP1',c:letters('CP1')},{n:'CE1',c:letters('CE1')},{n:'CE2',c:letters('CE2')},{n:'CM1',c:letters('CM1')},{n:'CM2',c:letters('CM2')}]}
+function defLevels(){return primaryLevels().concat([{n:'5ème',c:mk('5ème ',3)},{n:'4ème',c:mk('4ème ',3)},{n:'2nde',c:mk('2nde ',4)},{n:'1ère L',c:mk('1ère L',2)},{n:'1ère S',c:mk('1ère S',2)}])}
+function migratePrimaryLevels(levels){
+if(!S||(S.levelsVersion||0)>=2)return levels;
+const missing=primaryLevels().filter(pl=>!levels.some(l=>l.n===pl.n));
+const migrated=missing.concat(levels);
+S.levelsVersion=2;
+S.levels=migrated;
+return migrated;
+}
 function defSubj(){return {'Mathématiques':4,'Français':4,'Anglais':3,'Histoire-Géo':3,'SVT':2,'Physique-Chimie':3,'EPS':1,'Informatique':2}}
 function reloadState(raw){
 let n=null;
@@ -1768,7 +1778,7 @@ try{n=JSON.parse(raw)}catch(x){n=null}
 S=n||{students:[],notes:[],att:{}};
 migrateTT();
 lang=S.lang||'fr';
-LEVELS=(S.levels&&S.levels.length)?S.levels:defLevels();
+LEVELS=migratePrimaryLevels((S.levels&&S.levels.length)?S.levels:defLevels());
 ALL=LEVELS.flatMap(l=>l.c);
 Object.keys(SUBJ).forEach(k=>{delete SUBJ[k]});
 Object.assign(SUBJ,(S.subjects&&Object.keys(S.subjects).length)?S.subjects:defSubj());
