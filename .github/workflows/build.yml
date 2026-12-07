@@ -32,6 +32,13 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v4
 
+      - name: Télécharger la bibliothèque Excel (xlsx)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://registry.npmjs.org/xlsx/-/xlsx-0.18.5.tgz -OutFile xlsx.tgz
+          tar -xzf xlsx.tgz package/dist/xlsx.full.min.js
+          Copy-Item package/dist/xlsx.full.min.js src/SuiviDeClasse.Host/Web/xlsx.full.min.js -Force
+
       - name: Restaurer et compiler l'application
         run: |
           dotnet restore src/SuiviDeClasse.Host/SuiviDeClasse.Host.csproj
