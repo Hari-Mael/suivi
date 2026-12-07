@@ -34,7 +34,7 @@ Name: "desktopicon"; Description: "Créer une icône sur le bureau"; GroupDescri
 
 [Files]
 Source: "{#AppSource}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#DepsDir}\WebView2Runtime\*"; DestDir: "{app}\WebView2Runtime"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsWindows7
+Source: "{#DepsDir}\WebView2Runtime\*"; DestDir: "{app}\WebView2Runtime"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#DepsDir}\dotnet48.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsDotNet48
 Source: "{#DepsDir}\vc_redist.{#Arch}.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
@@ -48,14 +48,6 @@ Filename: "{tmp}\vc_redist.{#Arch}.exe"; Parameters: "/install /quiet /norestart
 Filename: "{app}\SuiviDeClasse.exe"; Description: "Lancer Suivi de classe"; Flags: nowait postinstall skipifsilent
 
 [Code]
-function IsWindows7: Boolean;
-var
-  version: Cardinal;
-begin
-  version := GetWindowsVersion;
-  Result := (((version shr 24) and $FF) = 6) and (((version shr 16) and $FF) = 1);
-end;
-
 function NeedsDotNet48: Boolean;
 var
   release: Cardinal;

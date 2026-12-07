@@ -2,21 +2,1813 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Suivi de classe</title>
+<link rel="icon" id="fav" href="data:,">
+<style>
+:root{--base:#0d0f14;--panel:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--txt:#e6e9f0;--mut:#8b93a7;--amber:#ffb020;--red:#ff4d6a;--teal:#2de2b7;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--base);color:var(--txt);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+select,input{font:inherit;color:var(--txt);background:var(--base);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.lock,.app{position:absolute;inset:0;transition:opacity .6s,transform .6s,visibility .6s}
+.lock{--c:var(--amber);display:flex;overflow:auto;padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
+.lock.err{--c:var(--red)}
+.lock.ok{--c:var(--teal)}
+.stack{margin:auto;width:min(100%,520px);display:flex;flex-direction:column;gap:12px;text-align:center}
+body[data-stage="app"] .lock{opacity:0;transform:scale(.96);visibility:hidden}
+body[data-stage="lock"] .app{opacity:0;visibility:hidden}
+h1{font-size:clamp(20px,4vw,28px);font-weight:650;letter-spacing:-.01em}
+.lead{margin-top:8px;color:var(--mut);line-height:1.5;font-size:14px}
+.dial{--s:min(300px,calc(100vw - 64px),44vh);position:relative;width:var(--s);height:var(--s);margin:10px auto 4px}
+.lock.err .dial{animation:shake .4s}
+.arcs{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.arcs circle{fill:none;stroke:rgba(255,255,255,.1);stroke-width:6;stroke-linecap:round;transition:stroke .3s,filter .3s}
+.arcs circle.f{stroke:var(--c);filter:drop-shadow(0 0 6px var(--c))}
+.face{position:absolute;inset:8%;border-radius:50%;background:#14171e;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.ring{position:absolute;inset:0;transition:transform .6s cubic-bezier(.2,1.15,.3,1),opacity .4s}
+.num{position:absolute;left:50%;top:50%;width:14%;height:14%;margin:-7%;display:grid;place-items:center;border-radius:50%;font-family:var(--mono);font-size:calc(var(--s)*.058);color:rgba(255,255,255,.7);transform:rotate(var(--a)) translateY(calc(var(--s)*-.3));transition:color .3s}
+.num.on{color:var(--c);font-weight:700}
+.mark{position:absolute;top:4.5%;left:50%;transform:translateX(-50%);border:7px solid transparent;border-top:11px solid var(--c);border-bottom:0;z-index:2;filter:drop-shadow(0 0 5px var(--c))}
+.hub{position:absolute;left:50%;top:50%;width:34%;height:34%;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;background:var(--base);border:1px solid var(--c);transition:border-color .3s}
+.hub .d{font-family:var(--mono);font-size:calc(var(--s)*.13);font-weight:600}
+.hub .d.idle{color:var(--c);animation:blink 1.2s steps(2) infinite}
+.check{display:none;width:70%;height:70%;color:var(--c);filter:drop-shadow(0 0 8px var(--c))}
+.lock.ok .ring{opacity:.08}
+.lock.ok .d{display:none}
+.lock.ok .check{display:block}
+.win{border:1px solid var(--line);border-radius:12px;background:var(--panel);text-align:left;font-family:var(--mono);font-size:12px}
+.lab{padding:6px 12px 0;color:#4b5266}
+.log{padding:8px 12px;min-height:88px;line-height:1.6}
+.ln{color:var(--mut)}
+.ln.ok{color:var(--teal)}
+.ln.err{color:var(--red)}
+.lnk{color:var(--txt);text-decoration:underline;text-underline-offset:3px;text-align:left}
+.shell{display:flex;gap:20px;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.side{position:relative;flex:none;width:68px;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:36px;background:var(--panel);border:1px solid var(--line);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.5);overflow-y:auto;scrollbar-width:none;transform:translateX(-130%);transition:transform .6s cubic-bezier(.3,.9,.3,1),width .45s cubic-bezier(.3,.9,.3,1);z-index:5}
+body[data-stage="app"] .side{transform:none}
+.side.open{width:292px}
+.head{display:flex;align-items:center;gap:12px;min-height:44px;flex:none}
+.head .row{width:44px;flex:none;padding:0;justify-content:center;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.brand{display:none;line-height:1.2}
+.open .brand{display:flex;align-items:center;gap:10px}
+.brand small{display:block;font-size:12px;color:var(--mut)}
+.row{position:relative;flex:none;display:flex;align-items:center;gap:12px;width:100%;height:42px;padding:0 10px;border-radius:21px;white-space:nowrap;transition:background .2s,color .2s}
+.row svg{flex:none;width:20px;height:20px}
+.row:hover,.row.cur{background:rgba(255,255,255,.09)}
+.row.active{background:var(--txt);color:var(--base)}
+.txt{display:none;flex:1;text-align:left;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.open .txt,.open .chev,.open .cnt,.open .label{display:block}
+.chev,.cnt,.label{display:none}
+.sub{display:none;padding-left:32px}
+.open .sub.show{display:block}
+.sub .row{height:34px;font-size:13px}
+.sep{height:1px;margin:2px 8px;background:var(--line);flex:none}
+.label{margin:2px 10px 0;font-size:12px;color:var(--mut)}
+.dot{flex:none;width:10px;height:10px;margin:0 5px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
+.cnt{font-size:12px;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.08)}
+.foot{margin-top:auto;display:flex;flex-direction:column;gap:6px;flex:none}
+.avatar{flex:none;width:34px;height:34px;margin:0 1px;display:grid;place-items:center;border-radius:50%;background:var(--txt);color:var(--base);font-size:12px;font-weight:700}
+main{flex:1;min-width:0;overflow:auto;padding:4px;opacity:0;transition:opacity .6s .35s}
+body[data-stage="app"] main{opacity:1}
+.tb{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.btn{padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08)}
+.btn.pri{background:var(--txt);color:var(--base);border-color:var(--txt)}
+.btn.dng{color:var(--red)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.card{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.card b{display:block;font-size:24px}
+.card span{color:var(--mut);font-size:12px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:14px;margin-bottom:14px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
+.tbl th{color:var(--mut);font-weight:500;font-size:12px}
+.chip{padding:5px 10px;margin:0 4px 4px 0;border-radius:12px;border:1px solid var(--line);font-size:12px}
+.chip.on.P{background:var(--teal);color:#04241b}
+.chip.on.A{background:var(--red);color:#2a0008}
+.chip.on.R{background:var(--amber);color:#2a1a00}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.fg label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
+.fg .tools{grid-column:1/-1}
+.sb{height:8px;min-width:80px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.sb i{display:block;height:100%;background:var(--amber)}
+.tbl td input,.tbl td select{width:100%;min-width:96px;padding:5px 8px}
+.tbl td input+input{margin-top:4px}
+.tbl td .btn{padding:5px 10px;font-size:13px;margin:0 4px 4px 0}
+h2{font-size:18px;font-weight:650;margin:8px 0 10px}
+.ph{flex:none;width:96px;height:96px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--txt);color:var(--base);font-size:30px;font-weight:700}
+.phr,.idc{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.phr .tools{margin:0}
+.th{width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px}
+.bi{flex:none;width:40px;height:40px;border-radius:12px;object-fit:cover;display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.08)}
+.phr .bi{width:64px;height:64px;font-size:36px}
+.bnl{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:650}
+.chip{cursor:pointer}
+.btn:disabled,.btn.off{opacity:.45;cursor:not-allowed}
+.luser{display:block;width:min(100%,240px);margin:0 auto;text-align:center}
+.luser[hidden]{display:none}
+.duo{display:flex;flex-direction:column;gap:6px}
+.open .duo{flex-direction:row}
+.open .duo .row{width:auto;flex:1;padding:0 8px;gap:6px;font-size:12px;justify-content:center}
+.docframe{width:100%;height:68vh;border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:14px}
+.tplta{width:100%;font-family:var(--mono);font-size:12px;background:var(--base);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px}
+.fg label.wide{grid-column:1/-1}
+.saveerr{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;padding:10px 14px;border-radius:12px;background:var(--red);color:#2a0008;font-size:14px}
+.saveerr[hidden]{display:none}
+.cards2{display:flex;flex-wrap:wrap;gap:4mm;margin-bottom:14px}
+.idk{width:85.6mm;height:54mm;border:1px solid var(--line);border-radius:3mm;padding:3mm;background:var(--panel);display:flex;flex-direction:column;gap:2mm;overflow:hidden;break-inside:avoid}
+.idh{font-weight:700;font-size:11px;text-align:center;text-transform:uppercase;letter-spacing:.04em}
+.idt{font-size:9px;text-align:center;color:var(--mut);text-transform:uppercase}
+.idb{display:flex;gap:3mm;flex:1;min-height:0}
+.cph{flex:none;width:22mm;height:26mm;object-fit:cover;border-radius:2mm;display:grid;place-items:center;background:var(--txt);color:var(--base);font-weight:700}
+.idf{display:grid;gap:1mm;font-size:10px;align-content:start}
+.idf span{color:var(--mut);margin-right:4px}
+.skb{display:flex;align-items:center;justify-content:space-between;gap:3mm;flex:1}
+.skn{display:grid;gap:2mm}
+.skn b{font-size:20px;letter-spacing:.02em}
+.skn span{font-size:16px}
+.qr{flex:none;width:34mm;height:34mm}
+.cert{border:1px solid var(--line);border-radius:3mm;padding:10mm;margin-bottom:6mm;line-height:1.8;break-after:page}
+.cert .sig{margin-top:12mm;text-align:right}
+.tt tbody th{white-space:nowrap;font-weight:500;color:var(--mut);font-size:12px}
+.tt .rec td{text-align:center;color:var(--mut);background:rgba(255,255,255,.04)}
+.tt .free{text-align:center;color:var(--mut)}
+.tt tr.pm th,.tt tr.pm td{border-top:2px solid var(--line)}
+.pbk{break-inside:avoid}
+@media print{.pbk{break-after:page}}
+label.btn{cursor:pointer}
+@keyframes blink{50%{opacity:.25}}
+@keyframes shake{20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+@media (max-width:700px){
+.side{position:absolute;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));bottom:max(16px,env(safe-area-inset-bottom))}
+main{padding-left:84px}
+}
+@media print{
+:root{--txt:#000;--mut:#444;--line:#999;--base:#fff;--panel:#fff}
+.side,.tb,.noprint,.lock{display:none!important}
+html,body{height:auto;overflow:visible}
+.app{position:static;opacity:1;visibility:visible}
+main{opacity:1;overflow:visible;padding:0}
+.prn-liste th:nth-child(5),.prn-liste td:nth-child(5){display:none!important}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
 </head>
-<body>
-<p id="status">Connexion au noyau…</p>
-<script src="bridge.js"></script>
+<body data-stage="lock">
+<section class="lock" id="lock" aria-label="Accès au logiciel">
+<div class="stack">
+<div class="bnl" id="bnL"></div>
+<div>
+<h1 id="lt"></h1>
+<p class="lead" id="ll"></p>
+</div>
+<input class="luser" id="luser" placeholder="Nom d’utilisateur" aria-label="Nom d’utilisateur" autocomplete="username" hidden>
+<div class="dial" id="dial">
+<svg class="arcs" id="arcs" viewBox="0 0 320 320" aria-hidden="true"></svg>
+<span class="mark"></span>
+<div class="face"><div class="ring" id="ring"></div></div>
+<div class="hub">
+<span class="d idle" id="out">—</span>
+<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+</div>
+</div>
+<p class="lead" id="status" role="status" aria-live="polite">&nbsp;</p>
+<div class="win"><div class="lab">Console</div><div class="log" id="logLock"></div></div>
+<button class="lnk lead" id="forgot" hidden>Code oublié ? Réinitialiser</button>
+</div>
+</section>
+<div class="app shell" id="app" inert>
+<aside class="side" id="side" aria-label="Navigation principale">
+<div class="head">
+<button class="row" id="toggle" aria-label="Ouvrir ou réduire le menu" aria-expanded="false" title="Menu"></button>
+<div class="brand"><span id="bi"></span><div><b id="bname"></b><small>Établissement</small></div></div>
+</div>
+<nav id="nav"></nav>
+<div class="sep"></div>
+<span class="label">Niveaux</span>
+<div id="levels"></div>
+<div class="foot">
+<div class="duo"><button class="row" id="lockBtn" title="Verrouiller"></button><button class="row" id="outBtn" title="Déconnexion"></button></div>
+<div class="row"><span class="avatar" id="uav" data-nt>AD</span><span class="txt" id="uname">Administrateur</span></div>
+</div>
+</aside>
+<main>
+<div class="tb"><h1 id="vt"></h1><select id="cls" aria-label="Classe"></select></div>
+<div id="view"></div>
+</main>
+</div>
+<div class="saveerr noprint" id="saveerr" role="alert" hidden>Enregistrement impossible : espace de stockage plein ou indisponible. Vos dernières modifications risquent d’être perdues.</div>
 <script>
-suiviBridge.call("limits.status", ["5ème 1"])
-    .then(function (status) {
-        document.getElementById("status").textContent =
-            "Noyau connecté : " + status.total + " élèves sur " + status.totalMax + " autorisés.";
-    })
-    .catch(function (error) {
-        document.getElementById("status").textContent = "Erreur : " + error.message;
-    });
+const $=id=>document.getElementById(id);
+const CK='suivi.code';
+const KEY='suivi.v1';
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+let S=null;
+try{S=JSON.parse(lsGet(KEY))}catch(e){S=null}
+S=S||{students:[],notes:[],att:{}};
+let lang=S.lang||'fr';
+const save=()=>{
+const ok=lsSet(KEY,JSON.stringify(S));
+const b=document.getElementById('saveerr');
+if(b)b.hidden=ok;
+return ok;
+};
+const icons={
+menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+home:'<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',
+users:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 010 6M18 14c2 .6 3 2.6 3 5"/>',
+card:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.5-1.5 1.5-2 3-2s2.5.5 3 2M15 10h3M15 14h3"/>',
+check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+sheet:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>',
+edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+chev:'<path d="M6 9l6 6 6-6"/>',
+shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+logout:'<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'
+};
+const svg=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[n]+'</svg>';
+const mk=(p,n)=>Array.from({length:n},(_,i)=>p+(i+1));
+let LEVELS=(S.levels&&S.levels.length)?S.levels:[{n:'5ème',c:mk('5ème ',3)},{n:'4ème',c:mk('4ème ',3)},{n:'2nde',c:mk('2nde ',4)},{n:'1ère L',c:mk('1ère L',2)},{n:'1ère S',c:mk('1ère S',2)}];
+let ALL=LEVELS.flatMap(l=>l.c);
+const COL=['#ffc247','#2de2b7','#ff5fb0','#82aaff','#c792ea'];
+const SUBJ=(S.subjects&&Object.keys(S.subjects).length)?S.subjects:{'Mathématiques':4,'Français':4,'Anglais':3,'Histoire-Géo':3,'SVT':2,'Physique-Chimie':3,'EPS':1,'Informatique':2};
+const items=[
+{id:'dash',label:'Tableau de bord',icon:'home'},
+{id:'eleves',label:'Élèves',icon:'users',children:[{id:'liste',label:'Liste de classe'},{id:'gf',label:'Filles et garçons'}]},
+{id:'fiche',label:'Fiche élève',icon:'card'},
+{id:'suivi',label:'Suivi',icon:'check',children:[{id:'presence',label:'Présence'},{id:'absences',label:'Absences'},{id:'retards',label:'Retards'}]},
+{id:'notes',label:'Notes',icon:'edit'},
+{id:'bulletin',label:'Bulletin',icon:'doc'},
+{id:'rapport',label:'Rapport',icon:'sheet',children:[{id:'imp',label:'Importer depuis Excel'},{id:'exp',label:'Exporter vers Excel'},{id:'imprimer',label:'Imprimer'}]},
+{id:'docs',label:'Documents officiels',icon:'shield',children:[{id:'idcard',label:'Carte d’identité scolaire'},{id:'cert',label:'Certificat de scolarité'},{id:'stucard',label:'Carte élève'},{id:'tpl',label:'Modèles'}]},
+{id:'edt',label:'Emploi du temps',icon:'clock',children:[{id:'ttg',label:'Global'},{id:'ttl',label:'Par niveau'}]},
+{id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
+];
+const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents'};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const UI={cls:ALL[0],view:'dash',sel:'',edit:'',isNew:false,date:today(),tri:'1',ph:'',msg:'',ptype:'liste',subj:'Mathématiques',nsub:'',addSubj:false,pall:false,tdoc:'idcard',tedit:'',fl:'',fc:'',fs:'level',dscope:'one'};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fd=d=>d?(/^\d{4}$/.test(d)?'vers '+d:d.split('-').reverse().join('/')):'—';
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const f=n=>n===null?'—':n.toFixed(2).replace('.',',');
+const cs=()=>S.students.filter(s=>s.cl===UI.cls).sort((a,b)=>(a.nom+a.pre).localeCompare(b.nom+b.pre));
+const nm=s=>esc(s.nom.toUpperCase()+' '+s.pre);
+const cnt=(l,x)=>l.filter(s=>s.sx===x).length;
+const dates=(id,c)=>Object.keys(S.att).filter(k=>S.att[k]===c&&k.endsWith('|'+id)).map(k=>k.split('|')[0]).sort();
+const subjAvg=(id,t)=>Object.keys(SUBJ).map(m=>{const v=S.notes.filter(n=>n.e===id&&n.m===m&&(t==='0'||n.t===t)).map(n=>n.v);return[m,mean(v)]}).filter(r=>r[1]!==null);
+const gen=(id,t)=>{const r=subjAvg(id,t);const w=r.reduce((a,x)=>a+SUBJ[x[0]],0);return w?r.reduce((a,x)=>a+x[1]*SUBJ[x[0]],0)/w:null};
+const classAvg=l=>mean(l.map(s=>gen(s.id,'0')).filter(v=>v!==null));
+const apprec=g=>g===null?'—':g>=16?'Excellent travail':g>=14?'Très bon travail':g>=12?'Bon travail':g>=10?'Résultats passables':'Résultats insuffisants';
+const T=(h,r)=>'<div class="tw"><table class="tbl"><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+r.map(x=>'<tr>'+x.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const empty=()=>'<p class="lead">Aucun élève dans '+UI.cls+'. Ajoutez-en depuis « Fiche élève » ou chargez des exemples depuis le tableau de bord.</p>';
+const stuSel=()=>'<select data-bind="sel" aria-label="Élève">'+cs().map(s=>'<option value="'+s.id+'"'+(s.id===UI.sel&&!UI.isNew?' selected':'')+'>'+nm(s)+'</option>').join('')+'</select>';
+const trk=c=>{const r=cs().map(s=>[s,dates(s.id,c)]).sort((a,b)=>b[1].length-a[1].length);return r.length?T(['Élève','Total','Dates'],r.map(x=>[nm(x[0]),x[1].length,x[1].map(fd).join(', ')||'—'])):empty()};
+const delStu=id=>{
+S.students=S.students.filter(x=>x.id!==id);
+S.notes=S.notes.filter(n=>n.e!==id);
+Object.keys(S.att).forEach(k=>{if(k.endsWith('|'+id))delete S.att[k]});
+if(UI.sel===id)UI.sel='';
+if(UI.edit===id)UI.edit='';
+};
+const refreshCounts=()=>document.querySelectorAll('[data-lv]').forEach(b=>{
+const l=LEVELS[Number(b.dataset.lv)];
+b.querySelector('.cnt').textContent=S.students.filter(s=>l.c.includes(s.cl)).length;
+});
+const PERIODS=[['1','Trimestre 1'],['2','Trimestre 2'],['3','Trimestre 3'],['0','Année']];
+const perSel=()=>'<select data-bind="tri" aria-label="Période">'+PERIODS.map(x=>'<option value="'+x[0]+'"'+(x[0]===UI.tri?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>';
+const ini=s=>s.nom&&s.pre?esc((s.pre[0]+s.nom[0]).toUpperCase()):'+';
+const shrink=file=>new Promise((res,rej)=>{
+const r=new FileReader();
+r.onerror=rej;
+r.onload=()=>{
+const im=new Image();
+im.onerror=rej;
+im.onload=()=>{
+const k=Math.min(im.width,im.height),c=document.createElement('canvas');
+c.width=c.height=Math.min(240,k);
+c.getContext('2d').drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,c.width,c.height);
+res(c.toDataURL('image/jpeg',.82));
+};
+im.src=r.result;
+};
+r.readAsDataURL(file);
+});
+const XURL='xlsx.full.min.js';
+const loadX=()=>window.XLSX?Promise.resolve(window.XLSX):new Promise((res,rej)=>{
+const s=document.createElement('script');
+s.src=XURL;
+s.onload=()=>res(window.XLSX);
+s.onerror=()=>rej(new Error('xlsx'));
+document.head.appendChild(s);
+});
+const dl=(name,text,type)=>{
+const a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([text],{type}));
+a.download=name;
+document.body.appendChild(a);
+a.click();
+a.remove();
+setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+async function saveTable(name,sheets){
+try{
+const X=await loadX();
+const wb=X.utils.book_new();
+sheets.forEach(p=>X.utils.book_append_sheet(wb,X.utils.json_to_sheet(p[1]),p[0]));
+X.writeFile(wb,name+'.xlsx');
+return 'Fichier '+name+'.xlsx créé.';
+}catch(e){
+const r=sheets[0][1],h=Object.keys(r[0]||{});
+const q=v=>'"'+String(/^[=+\-@]/.test(String(v))?"'"+v:v).replace(/"/g,'""')+'"';
+dl(name+'.csv','\ufeff'+[h.map(q).join(';')].concat(r.map(o=>h.map(k=>q(o[k])).join(';'))).join('\r\n'),'text/csv');
+return 'Lecteur Excel indisponible (connexion requise) : export CSV de la feuille « '+sheets[0][0]+' », ouvrable dans Excel.';
+}
+}
+const exportAll=()=>{
+const byId=Object.fromEntries(S.students.map(s=>[s.id,s]));
+const order=S.students.slice().sort((a,b)=>ALL.indexOf(a.cl)-ALL.indexOf(b.cl)||(a.nom+a.pre).localeCompare(b.nom+b.pre));
+const eleves=order.map(s=>({Nom:s.nom,'Prénom':s.pre,Sexe:s.sx,Naissance:fd(s.nai),Tuteur:s.tut||'','Téléphone':s.tel||'','Lieu de naissance':s.ln||'',Adresse:s.ad||'','Nom du père':s.pn||'','Profession du père':s.pp||'','Contact du père':s.pc||'','Nom de la mère':s.mn||'','Profession de la mère':s.mp||'','Contact de la mère':s.mc||'',Classe:s.cl,'Moyenne générale':gen(s.id,'0')===null?'':Math.round(gen(s.id,'0')*100)/100}));
+const notes=S.notes.filter(n=>byId[n.e]).map(n=>({Classe:byId[n.e].cl,Nom:byId[n.e].nom,'Prénom':byId[n.e].pre,'Matière':n.m,Trimestre:'T'+n.t,Note:n.v}));
+const pres=Object.keys(S.att).filter(k=>byId[k.split('|')[1]]).map(k=>{const p=k.split('|'),s=byId[p[1]];return{Date:fd(p[0]),Classe:s.cl,Nom:s.nom,'Prénom':s.pre,Statut:{P:'Présent',A:'Absent',R:'Retard'}[S.att[k]]}});
+return saveTable('suivi-classe-'+today(),[['Élèves',eleves],['Notes',notes],['Présences',pres]]);
+};
+const NK=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f\s]/g,'').toLowerCase();
+const NORM=s=>NK(s).replace(/[^a-z]/g,'');
+const isoOf=v=>{
+if(v instanceof Date&&!isNaN(v)){const d=new Date(v.getTime()+432e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const t=String(v||'').trim(),m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+const y=t.match(/^(?:vers\s*)?(\d{4})$/i);
+if(y)return y[1];
+return /^\d{4}-\d{2}-\d{2}$/.test(t)?t:'';
+};
+async function importFile(file){
+const X=await loadX();
+const wb=X.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+const rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+let add=0,upd=0,skip=0,refus=0;
+rows.forEach(r=>{
+const d={};
+Object.keys(r).forEach(k=>{d[NORM(k)]=r[k]});
+const nom=String(d.nom||'').trim(),pre=String(d.prenom||'').trim();
+if(!nom||!pre){skip++;return}
+const cl=ALL.find(c=>NK(c)===NK(d.classe||''))||UI.cls;
+const sxv=String(d.sexe||'').trim();
+const g=x=>String(x||'').trim();
+const vals={nom,pre,cl,nai:isoOf(d.naissance||d.datedenaissance),tut:g(d.tuteur),tel:g(d.telephone),ln:g(d.lieudenaissance||d.lieunaissance),ad:g(d.adresse),pn:g(d.nomdupere||d.pere),pp:g(d.professiondupere),pc:g(d.contactdupere),mn:g(d.nomdelamere||d.mere),mp:g(d.professiondelamere),mc:g(d.contactdelamere)};
+if(sxv)vals.sx=/^f/i.test(sxv)?'F':'M';
+const o=S.students.find(s=>s.cl===cl&&s.nom.toLowerCase()===nom.toLowerCase()&&s.pre.toLowerCase()===pre.toLowerCase());
+if(o){Object.keys(vals).forEach(k=>{if(vals[k]!=='')o[k]=vals[k]});upd++}
+else{if(addBlock(cl)){refus++;return}S.students.push(Object.assign({id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),sx:'M'},vals));add++}
+});
+return add+' élèves ajoutés, '+upd+' mis à jour, '+skip+' lignes ignorées'+(refus?', '+refus+' refusés (limite atteinte)':'')+'.';
+}
+const applyStu=(o,d)=>{
+const t=k=>String(d[k]||'').trim();
+Object.assign(o,{nom:t('nom'),pre:t('pre'),sx:d.sx,nai:d.nm==='y'?(/^\d{4}$/.test(d.nai||'')?d.nai:''):(d.nai||''),tut:t('tut'),tel:t('tel'),cl:d.cl,pn:t('pn'),pp:t('pp'),pc:t('pc'),mn:t('mn'),mp:t('mp'),mc:t('mc'),ad:t('ad'),ln:t('ln'),num:t('num')});
+};
+const SH=['N°','Nom et prénom','Sexe','Naissance','Tuteur','Actions'];
+const srow=(s,i)=>UI.edit===s.id
+?[i+1,'<input data-f="nom" value="'+esc(s.nom)+'" aria-label="Nom"><input data-f="pre" value="'+esc(s.pre)+'" aria-label="Prénom">','<select data-f="sx" aria-label="Sexe"><option value="F"'+(s.sx==='F'?' selected':'')+'>Fille</option><option value="M"'+(s.sx==='M'?' selected':'')+'>Garçon</option></select>','<input type="'+(/^\d{4}$/.test(s.nai||'')?'number':'date')+'" data-f="nai" value="'+esc(s.nai)+'" aria-label="Naissance">','<input data-f="tut" value="'+esc(s.tut)+'" aria-label="Tuteur">','<button class="btn pri" data-act="saveedit" data-id="'+s.id+'">Enregistrer</button><button class="btn" data-act="cancel">Annuler</button>']
+:[i+1,(s.ph?'<img class="th" src="'+esc(s.ph)+'" alt="">':'')+'<button class="lnk" data-act="open" data-id="'+s.id+'">'+nm(s)+'</button>',s.sx==='F'?'Fille':'Garçon',fd(s.nai),esc(s.tut),'<button class="btn" data-act="edit" data-id="'+s.id+'">Modifier</button><button class="btn dng" data-act="del" data-id="'+s.id+'">Supprimer</button>'];
+const QRT=[null,[26,7,1],[44,10,1],[70,15,1],[100,20,1],[134,26,1],[172,18,2],[196,20,2],[242,24,2],[292,30,2],[346,18,4],[404,20,4],[466,24,4],[532,26,4],[581,30,4],[655,22,6]];
+const QRA=[null,[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70]];
+const GE=new Array(512);
+const GL=new Array(256);
+(()=>{
+let x=1;
+for(let i=0;i<255;i++){GE[i]=x;GL[x]=i;x<<=1;if(x&256)x^=285}
+for(let i=255;i<512;i++)GE[i]=GE[i-255];
+})();
+const gm=(a,b)=>a&&b?GE[GL[a]+GL[b]]:0;
+function rsGen(n){
+let g=[1];
+for(let i=0;i<n;i++){
+const ng=new Array(g.length+1).fill(0);
+for(let j=0;j<g.length;j++){ng[j]^=g[j];ng[j+1]^=gm(g[j],GE[i])}
+g=ng;
+}
+return g;
+}
+function rsEnc(data,n){
+const g=rsGen(n),r=new Array(n).fill(0);
+for(const d of data){
+const f=d^r[0];
+r.shift();
+r.push(0);
+if(f)for(let i=0;i<n;i++)r[i]^=gm(g[i+1],f);
+}
+return r;
+}
+function qrPen(M,N){
+let p=0;
+const lines=[];
+for(let i=0;i<N;i++){lines.push(M[i]);lines.push(M.map(r=>r[i]))}
+for(const L of lines){
+let run=1;
+for(let k=1;k<=N;k++){
+if(k<N&&L[k]===L[k-1])run++;
+else{if(run>=5)p+=run-2;run=1}
+}
+const s=L.map(x=>x?1:0).join('');
+for(const pt of ['10111010000','00001011101']){
+let i=s.indexOf(pt);
+while(i>=0){p+=40;i=s.indexOf(pt,i+1)}
+}
+}
+for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++)if(M[r][c]===M[r][c+1]&&M[r][c]===M[r+1][c]&&M[r][c]===M[r+1][c+1])p+=3;
+let d=0;
+M.forEach(r=>r.forEach(x=>{if(x)d++}));
+return p+10*Math.floor(Math.abs(d*20-N*N*10)/(N*N));
+}
+function qrMatrix(text){
+const bytes=Array.from(new TextEncoder().encode(text));
+let v=1;
+for(;v<=15;v++){
+const t=QRT[v],dc=t[0]-t[1]*t[2],cb=v<10?8:16;
+if(4+cb+bytes.length*8<=dc*8)break;
+}
+if(v>15)return null;
+const T=QRT[v][0],e=QRT[v][1],nb=QRT[v][2],dc=T-e*nb,cb=v<10?8:16;
+const bits=[];
+const put=(val,n)=>{for(let i=n-1;i>=0;i--)bits.push((val>>i)&1)};
+put(4,4);
+put(bytes.length,cb);
+bytes.forEach(b=>put(b,8));
+put(0,Math.min(4,dc*8-bits.length));
+while(bits.length%8)bits.push(0);
+for(let p=0;bits.length<dc*8;p^=1)put(p?17:236,8);
+const cw=[];
+for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=b<<1|bits[i+j];cw.push(b)}
+const sh=Math.floor(dc/nb),nl=dc%nb;
+const blocks=[];
+let k=0;
+for(let i=0;i<nb;i++){const n=sh+(i>=nb-nl?1:0);blocks.push(cw.slice(k,k+n));k+=n}
+const ecs=blocks.map(b=>rsEnc(b,e));
+const out=[];
+for(let i=0;i<sh+(nl?1:0);i++)blocks.forEach(b=>{if(i<b.length)out.push(b[i])});
+for(let i=0;i<e;i++)ecs.forEach(b=>out.push(b[i]));
+const N=17+4*v;
+const M=Array.from({length:N},()=>new Array(N).fill(false));
+const F=Array.from({length:N},()=>new Array(N).fill(false));
+const setF=(r,c,val)=>{if(r>=0&&r<N&&c>=0&&c<N){M[r][c]=val;F[r][c]=true}};
+for(let i=0;i<N;i++){setF(6,i,i%2===0);setF(i,6,i%2===0)}
+const finder=(r,c)=>{
+for(let i=-1;i<=7;i++)for(let j=-1;j<=7;j++){
+const on=(i>=0&&i<=6&&(j===0||j===6))||(j>=0&&j<=6&&(i===0||i===6))||(i>=2&&i<=4&&j>=2&&j<=4);
+setF(r+i,c+j,on);
+}
+};
+finder(0,0);
+finder(0,N-7);
+finder(N-7,0);
+const ap=QRA[v],la=ap.length-1;
+ap.forEach((r,i)=>ap.forEach((c,j)=>{
+if((i===0&&j===0)||(i===0&&j===la)||(i===la&&j===0))return;
+for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)setF(r+a,c+b,Math.max(Math.abs(a),Math.abs(b))!==1);
+}));
+const drawFormat=m=>{
+const d=(1<<3)|m;
+let rem=d;
+for(let i=0;i<10;i++)rem=(rem<<1)^((rem>>>9)*0x537);
+const f=((d<<10)|rem)^0x5412;
+const bit=i=>((f>>>i)&1)===1;
+for(let i=0;i<=5;i++)setF(i,8,bit(i));
+setF(7,8,bit(6));
+setF(8,8,bit(7));
+setF(8,7,bit(8));
+for(let i=9;i<15;i++)setF(8,14-i,bit(i));
+for(let i=0;i<8;i++)setF(8,N-1-i,bit(i));
+for(let i=8;i<15;i++)setF(N-15+i,8,bit(i));
+setF(N-8,8,true);
+};
+drawFormat(0);
+if(v>=7){
+let rem=v;
+for(let i=0;i<12;i++)rem=(rem<<1)^((rem>>>11)*0x1F25);
+const vb=(v<<12)|rem;
+for(let i=0;i<18;i++){
+const col=((vb>>>i)&1)===1,a=N-11+i%3,b=Math.floor(i/3);
+setF(b,a,col);
+setF(a,b,col);
+}
+}
+let idx=0;
+for(let right=N-1;right>=1;right-=2){
+if(right===6)right=5;
+for(let vert=0;vert<N;vert++){
+for(let j=0;j<2;j++){
+const x=right-j,up=((right+1)&2)===0,y=up?N-1-vert:vert;
+if(!F[y][x]&&idx<out.length*8){M[y][x]=((out[idx>>>3]>>>(7-(idx&7)))&1)===1;idx++}
+}
+}
+}
+const maskFn=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+const applyMask=m=>{for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!F[y][x]&&maskFn[m](x,y))M[y][x]=!M[y][x]};
+let best=0,bp=Infinity;
+for(let m=0;m<8;m++){
+applyMask(m);
+drawFormat(m);
+const p=qrPen(M,N);
+if(p<bp){bp=p;best=m}
+applyMask(m);
+}
+applyMask(best);
+drawFormat(best);
+return M;
+}
+
+const schoolYear=()=>{const d=new Date(),y=d.getFullYear();return d.getMonth()>=8?y+'-'+(y+1):(y-1)+'-'+y};
+const numOf=s=>{
+if(!s.num){S.seq=(S.seq||0)+1;s.num=schoolYear().slice(0,4)+'-'+String(S.seq).padStart(4,'0');save()}
+return s.num;
+};
+const DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi'];
+const SLOTS=['7h20 – 8h30','8h30 – 9h30','9h45 – 10h45','10h45 – 11h45','13h50 – 14h','14h – 15h','15h – 16h','16h – 17h','17h – 18h'];
+const WEDPM=['1eres','terminalel','terminales','tl','ts'];
+const hasWedPM=cl=>{const lv=LEVELS.find(l=>l.c.includes(cl));return !!lv&&WEDPM.includes(NK(lv.n))};
+function migrateTT(){
+if(!S.tt||S.ttv===2)return;
+const map={'0':[0,1],'1':[2,3],'2':[4,5,6,7,8]};
+const nt={};
+Object.keys(S.tt).forEach(cl=>{
+nt[cl]={};
+Object.keys(S.tt[cl]).forEach(k=>{
+const p=k.split('|');
+(map[p[1]]||[]).forEach(j=>{nt[cl][p[0]+'|'+j]=S.tt[cl][k]});
+});
+});
+S.tt=nt;
+S.ttv=2;
+save();
+}
+function ttTable(cl,edit){
+const g=(S.tt&&S.tt[cl])||{};
+const wed=hasWedPM(cl);
+const cell=(d,s)=>{
+if(d===2&&s>=4&&!wed)return '<td class="free">—</td>';
+const v=g[d+'|'+s]||'';
+if(!edit)return '<td>'+esc(v)+'</td>';
+return '<td><select data-bind="tt" data-cl="'+esc(cl)+'" data-k="'+d+'|'+s+'" aria-label="Matière"><option value="">—</option>'+Object.keys(SUBJ).map(m=>'<option value="'+m+'"'+(m===v?' selected':'')+'>'+m+'</option>').join('')+'</select></td>';
+};
+const row=s=>'<tr'+(s===4?' class="pm"':'')+'><th>'+SLOTS[s]+'</th>'+DAYS.map((_,d)=>cell(d,s)).join('')+'</tr>';
+return '<div class="tw"><table class="tbl tt"><thead><tr><th>Horaires</th>'+DAYS.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+row(0)+row(1)+'<tr class="rec"><th>9h30 – 9h45</th><td colspan="5">Récréation</td></tr>'+row(2)+row(3)+row(4)+row(5)+row(6)+row(7)+row(8)+'</tbody></table></div>';
+}
+const schoolName=()=>esc(S.school||S.name||'Suivi de classe');
+const docList=()=>{const l=cs(),s=l.find(x=>x.id===UI.sel)||l[0];return UI.dscope==='all'?l:(s?[s]:[])};
+function qrSvg(text){
+const M=qrMatrix(text);
+if(!M)return '';
+const n=M.length;
+let d='';
+M.forEach((row,r)=>{
+let c=0;
+while(c<n){
+if(row[c]){let w=1;while(c+w<n&&row[c+w])w++;d+='M'+(c+4)+' '+(r+4)+'h'+w+'v1h-'+w+'z';c+=w}
+else c++;
+}
+});
+return '<svg class="qr" viewBox="0 0 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="100%" height="100%" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>';
+}
+const qrText=s=>{
+const l=(k,v)=>tx(k)+' : '+(v||'—');
+const p=(n,c)=>(n||'—')+(c?' ('+c+')':'');
+return [l('Nom',s.nom),l('Prénom',s.pre),l('Classe',s.cl),l('Numéro',numOf(s)),l('Naissance',tx(fd(s.nai))),l('Père',p(s.pn,s.pc)),l('Mère',p(s.mn,s.mc))].join('\n');
+};
+const DOCLBL={idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',liste:'Liste de classe',fiche:'Fiche élève',bulletin:'Bulletin individuel',notes:'Fiche de notes par matière',edt:'Emploi du temps'};
+const BASECSS='*{box-sizing:border-box}body{margin:0;padding:8mm;font:14px/1.5 system-ui,"Segoe UI",sans-serif;color:#111;background:#fff}h1,h2,h3{margin:0 0 6px}p{margin:0 0 8px}table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}th,td{border:1px solid #888;padding:5px 8px;text-align:left;vertical-align:top}th{background:#eee}.doc{break-inside:avoid}.pages .doc{margin-bottom:10mm;break-after:page}.pages .doc:last-child{break-after:auto}.cards{display:flex;flex-wrap:wrap;gap:4mm}.tt .rec td{text-align:center;background:#f0f0f0}.tt .free{text-align:center;color:#888}.tt tr.pm th,.tt tr.pm td{border-top:3px solid #444}@page{margin:10mm}';
+const CARDCSS='.idk{width:85.6mm;height:54mm;border:1px solid #333;border-radius:3mm;padding:3mm;display:flex;flex-direction:column;gap:2mm;overflow:hidden;font-size:10px}.idh{font-weight:700;font-size:11px;text-align:center;text-transform:uppercase;letter-spacing:.04em}.idt{font-size:9px;text-align:center;color:#555;text-transform:uppercase}.idb{display:flex;gap:3mm;flex:1;min-height:0}.cph{flex:none;width:22mm;height:26mm;object-fit:cover;border-radius:2mm;display:flex;align-items:center;justify-content:center;background:#222;color:#fff;font-weight:700}.idf{display:grid;gap:1mm;align-content:start}.idf span{color:#666;margin-right:4px}.skb{display:flex;align-items:center;justify-content:space-between;gap:3mm;flex:1}.skn b{display:block;font-size:20px}.skn span{display:block;font-size:16px;margin-top:2mm}.qr{flex:none;width:34mm;height:34mm}';
+const PHS='ecole, etablissement, ville, annee_scolaire, date, nom, prenom, nom_complet, sexe, naissance, lieu_naissance, classe, numero, adresse, tuteur, telephone, pere, profession_pere, contact_pere, mere, profession_mere, contact_mere, photo, photo_url, qr, moyenne, absences, retards';
+const CPH='ecole, ville, annee_scolaire, date, classe, effectif, filles, garcons, tableau';
+const FR=(a,b)=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>';
+const DOCS={
+idcard:{kind:'student',layout:'cards',ph:PHS,def:{css:CARDCSS,html:'<div class="idk"><div class="idh">{{ecole}}</div><div class="idt">Carte d’identité scolaire</div><div class="idb">{{photo}}<div class="idf"><div><span>Nom</span>{{nom}}</div><div><span>Prénom</span>{{prenom}}</div><div><span>Naissance</span>{{naissance}}</div><div><span>Lieu de naissance</span>{{lieu_naissance}}</div><div><span>Classe</span>{{classe}}</div><div><span>Numéro</span>{{numero}}</div><div><span>Année scolaire</span>{{annee_scolaire}}</div></div></div></div>'}},
+cert:{kind:'student',layout:'pages',ph:PHS,def:{css:'.cert{border:1px solid #333;border-radius:3mm;padding:10mm;line-height:1.8}.cert .idh{font-weight:700;text-align:center;text-transform:uppercase;margin-bottom:6mm}.cert .sig{margin-top:12mm;text-align:right}',html:'<div class="cert"><div class="idh">{{ecole}}</div><h2>Certificat de scolarité</h2><p>Je soussigné(e), chef d’établissement de {{etablissement}}, certifie que l’élève {{nom_complet}}, né(e) le {{naissance}} à {{lieu_naissance}}, numéro {{numero}}, est régulièrement inscrit(e) en classe de {{classe}} pour l’année scolaire {{annee_scolaire}}.</p><p>Ce certificat est délivré pour servir et valoir ce que de droit.</p><p class="sig">Fait à {{ville}}, le {{date}}</p><p class="sig">Le chef d’établissement</p></div>'}},
+stucard:{kind:'student',layout:'cards',ph:PHS,def:{css:CARDCSS,html:'<div class="idk"><div class="idh">{{ecole}}</div><div class="skb"><div class="skn"><b>{{nom}}</b><span>{{prenom}}</span></div>{{qr}}</div></div>'}},
+fiche:{kind:'student',layout:'pages',ph:PHS,def:{css:'.idc{display:flex;align-items:center;gap:16px;margin-bottom:12px}.cph{flex:none;width:96px;height:96px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#222;color:#fff;font-size:30px;font-weight:700}',html:'<div class="fiche"><div class="idc">{{photo}}<div><h2>{{nom_complet}}</h2><p>{{classe}}</p></div></div><table><tr><th>Champ</th><th>Valeur</th></tr>'+FR('Sexe','{{sexe}}')+FR('Naissance','{{naissance}}')+FR('Lieu de naissance','{{lieu_naissance}}')+FR('Adresse','{{adresse}}')+FR('Nom du père','{{pere}}')+FR('Profession du père','{{profession_pere}}')+FR('Contact du père','{{contact_pere}}')+FR('Nom de la mère','{{mere}}')+FR('Profession de la mère','{{profession_mere}}')+FR('Contact de la mère','{{contact_mere}}')+FR('Tuteur','{{tuteur}}')+FR('Téléphone','{{telephone}}')+FR('Moyenne générale','{{moyenne}}')+FR('Absences','{{absences}}')+FR('Retards','{{retards}}')+'</table></div>'}},
+bulletin:{kind:'student',layout:'pages',ph:PHS+', periode, tableau, rang, appreciation',def:{css:'',html:'<div class="bul"><h2>{{nom_complet}}</h2><p>{{classe}}, {{periode}}</p>{{tableau}}<table><tr><th>Moyenne générale</th><td>{{moyenne}}</td><th>Rang</th><td>{{rang}}</td></tr><tr><th>Absences</th><td>{{absences}}</td><th>Retards</th><td>{{retards}}</td></tr></table><p>Appréciation : {{appreciation}}</p></div>'}},
+liste:{kind:'class',layout:'pages',ph:CPH,def:{css:'',html:'<h2>Liste de la classe {{classe}}</h2><p>{{effectif}} élèves, {{filles}} filles, {{garcons}} garçons. Édité le {{date}}</p>{{tableau}}'}},
+notes:{kind:'class',layout:'pages',ph:'ecole, ville, annee_scolaire, date, classe, matiere, periode, coefficient, moyenne_classe, tableau',def:{css:'',html:'<h2>Fiche de notes : {{matiere}}</h2><p>{{classe}}, {{periode}}, coefficient {{coefficient}}</p>{{tableau}}<p>Moyenne de la classe : {{moyenne_classe}}</p>'}},
+edt:{kind:'class',layout:'pages',ph:'ecole, ville, annee_scolaire, date, classe, tableau',def:{css:'',html:'<h2>Emploi du temps</h2><p>Pas de cours le mercredi après-midi, sauf pour la 1ère S, la Terminale L et la Terminale S.</p><h2>Classe {{classe}}</h2>{{tableau}}'}}
+};
+const dv=x=>x?esc(x):'________';
+const byCls=c=>S.students.filter(s=>s.cl===c).sort((a,b)=>(a.nom+a.pre).localeCompare(b.nom+b.pre));
+const LIMITS={total:100000,classMax:60,classMin:15};
+const classBlock=cl=>byCls(cl).length>=LIMITS.classMax?'La classe '+cl+' est complète : '+LIMITS.classMax+' élèves au maximum.':'';
+const addBlock=cl=>S.students.length>=LIMITS.total?'Limite atteinte : '+LIMITS.total+' élèves au maximum dans l’application.':classBlock(cl);
+const baseCtx=()=>({ecole:schoolName(),etablissement:dv(S.school),ville:dv(S.city),anneescolaire:schoolYear(),date:fd(today())});
+const stuCtx=(s,doc)=>{
+const t=UI.tri,g=doc==='bulletin'?gen(s.id,t):gen(s.id,'0');
+const ctx=Object.assign(baseCtx(),{nom:esc(s.nom.toUpperCase()),prenom:esc(s.pre),nomcomplet:nm(s),sexe:s.sx==='F'?'Fille':'Garçon',naissance:fd(s.nai),lieunaissance:dv(s.ln),classe:esc(s.cl),numero:()=>esc(numOf(s)),adresse:dv(s.ad),tuteur:dv(s.tut),telephone:dv(s.tel),pere:dv(s.pn),professionpere:dv(s.pp),contactpere:dv(s.pc),mere:dv(s.mn),professionmere:dv(s.mp),contactmere:dv(s.mc),photo:s.ph?'<img class="cph" src="'+esc(s.ph)+'" alt="">':'<span class="cph">'+ini(s)+'</span>',photourl:esc(s.ph||''),qr:()=>qrSvg(qrText(s)),moyenne:f(g),absences:dates(s.id,'A').length,retards:dates(s.id,'R').length});
+if(doc==='bulletin'){
+const rk=byCls(s.cl).map(x=>gen(x.id,t)).filter(v=>v!==null).sort((a,b)=>b-a);
+ctx.periode=t==='0'?'année':'trimestre '+t;
+ctx.tableau=T(['Matière','Coefficient','Moyenne sur 20'],subjAvg(s.id,t).map(r=>[r[0],SUBJ[r[0]],f(r[1])]));
+ctx.rang=g===null?'—':(rk.indexOf(g)+1)+' / '+rk.length;
+ctx.appreciation=apprec(g);
+}
+return ctx;
+};
+const clsCtx=(c,doc)=>{
+const l=byCls(c);
+const ctx=Object.assign(baseCtx(),{classe:esc(c),effectif:l.length,filles:cnt(l,'F'),garcons:cnt(l,'M')});
+if(doc==='liste')ctx.tableau=T(['N°','Nom et prénom','Sexe','Naissance'],l.map((x,i)=>[i+1,nm(x),x.sx==='F'?'Fille':'Garçon',fd(x.nai)]));
+if(doc==='notes'){
+const sub=UI.subj,pt=UI.tri;
+const rows=l.map(x=>[x,S.notes.filter(n=>n.e===x.id&&n.m===sub&&(pt==='0'||n.t===pt)).map(n=>n.v)]);
+const ms=rows.map(r=>mean(r[1]));
+ctx.matiere=esc(sub);
+ctx.periode=PERIODS.find(x=>x[0]===pt)[1];
+ctx.coefficient=SUBJ[sub];
+ctx.moyenneclasse=f(mean(ms.filter(v=>v!==null)));
+ctx.tableau=T(['N°','Nom et prénom','Notes','Moyenne'],rows.map((r,i)=>[i+1,nm(r[0]),r[1].map(v=>f(v)).join(' ; ')||'—',f(ms[i])]));
+}
+if(doc==='edt')ctx.tableau=ttTable(c,false);
+return ctx;
+};
+['idcard','cert','stucard','fiche','bulletin'].forEach(k=>{DOCS[k].items=()=>docList().map(s=>stuCtx(s,k))});
+['liste','notes'].forEach(k=>{DOCS[k].items=()=>[clsCtx(UI.cls,k)]});
+DOCS.edt.items=()=>(UI.pall?ALL:[UI.cls]).map(c=>clsCtx(c,'edt'));
+const tplList=doc=>[{id:'def:'+doc,name:'Modèle par défaut',kind:'def',def:true,html:DOCS[doc].def.html,css:DOCS[doc].def.css}].concat((S.tpls||[]).filter(t=>t.doc===doc));
+const activeTpl=doc=>{const l=tplList(doc),id=(S.tsel||{})[doc];return l.find(t=>t.id===id)||l[0]};
+const manualLabels=html=>Array.from(new Set(Array.from(html.matchAll(/\{\{\s*\?\s*([^{}]+?)\s*\}\}/g)).map(m=>m[1])));
+function fill(tpl,ctx,man){
+return tpl.replace(/\{\{\s*(\?)?\s*([^{}]+?)\s*\}\}/g,(m,q,k)=>{
+if(q)return esc((man&&man[k.trim()])||'');
+const v=ctx[NORM(k)];
+const r=typeof v==='function'?v():v;
+return r===undefined||r===null?'':String(r);
+});
+}
+function trHtml(html){
+if(!Object.prototype.hasOwnProperty.call(LI,lang))return html;
+const i=html.indexOf('<body>');
+return html.slice(0,i)+html.slice(i).replace(/>([^<]+)</g,(m,t)=>'>'+tx(t)+'<');
+}
+function buildDoc(doc,tpl){
+const cfg=DOCS[doc],t=tpl||activeTpl(doc);
+const man=(S.tvals&&S.tvals[t.id])||{};
+const body=cfg.items().map(ctx=>'<section class="doc">'+fill(t.html,ctx,man)+'</section>').join('');
+const html='<!DOCTYPE html><html lang="'+lang+'"><head><meta charset="utf-8"><style>'+BASECSS+(t.css||'')+'</style></head><body><div class="'+cfg.layout+'">'+body+'</div></body></html>';
+return t.kind==='def'?trHtml(html):html;
+}
+function parseTpl(txt){
+const d=new DOMParser().parseFromString(txt,'text/html');
+d.querySelectorAll('script,iframe,object,embed,link,meta,base,form,frame,frameset,noscript').forEach(n=>{n.remove()});
+const css=Array.from(d.querySelectorAll('style')).map(s=>s.textContent).join('\n').replace(/@import[^;]*;?/gi,'');
+d.querySelectorAll('style').forEach(n=>{n.remove()});
+d.querySelectorAll('*').forEach(n=>{Array.from(n.attributes).forEach(a=>{if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value))n.removeAttribute(a.name)})});
+return {html:d.body.innerHTML.trim(),css:css.trim()};
+}
+const readText=file=>new Promise((res,rej)=>{
+const r=new FileReader();
+r.onerror=rej;
+r.onload=()=>res(String(r.result));
+r.readAsText(file);
+});
+const newTid=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function docUI(doc){
+const cfg=DOCS[doc],t=activeTpl(doc),tl=tplList(doc);
+const opt=(v,label,cur)=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+label+'</option>';
+let c='<select data-bind="tpl" data-doc="'+doc+'" aria-label="Modèle">'+tl.map(x=>opt(x.id,esc(x.name),t.id)).join('')+'</select>';
+if(cfg.kind==='student'){
+c+='<select data-bind="dscope" aria-label="Élèves concernés">'+opt('one','Cet élève',UI.dscope)+opt('all','Toute la classe',UI.dscope)+'</select>';
+if(UI.dscope==='one')c+=stuSel();
+}
+if(doc==='bulletin'||doc==='notes')c+=perSel();
+if(doc==='notes')c+='<select data-bind="subj" aria-label="Matière">'+Object.keys(SUBJ).map(m=>opt(m,m,UI.subj)).join('')+'</select>';
+if(doc==='edt')c+='<select data-bind="pclass" aria-label="Classe">'+opt('__all','Toutes les classes',UI.pall?'__all':'')+ALL.map(x=>opt(x,x,UI.pall?'':UI.cls)).join('')+'</select>';
+c+='<button class="btn pri" data-act="printdoc">Imprimer</button><button class="btn" data-act="tplmgr" data-id="'+doc+'">Gérer les modèles</button>';
+const labels=manualLabels(t.html),man=(S.tvals&&S.tvals[t.id])||{};
+const mf=labels.length?'<div class="tools noprint"><span class="lead">Informations à remplir</span>'+labels.map(k=>'<input data-bind="tval" data-tid="'+esc(t.id)+'" data-k="'+esc(k)+'" value="'+esc(man[k]||'')+'" placeholder="'+esc(k)+'" aria-label="'+esc(k)+'">').join('')+'</div>':'';
+const bar='<div class="tools noprint">'+c+'</div>';
+if((cfg.kind==='student'||doc==='liste'||doc==='notes')&&!cs().length)return bar+empty();
+return bar+mf+'<iframe class="docframe" id="docframe" title="Aperçu du document" sandbox="allow-same-origin" srcdoc="'+esc(buildDoc(doc))+'"></iframe>';
+}
+const V={
+dash(){
+const l=cs(),td=today(),c=x=>l.filter(s=>S.att[td+'|'+s.id]===x).length;
+const card=(a,b)=>'<div class="card"><b>'+a+'</b><span>'+b+'</span></div>';
+const rows=ALL.map(k=>{const g=S.students.filter(s=>s.cl===k);return[k,g.length,cnt(g,'F'),cnt(g,'M'),f(classAvg(g))]});
+return '<div class="cards">'+card(S.students.length,'Élèves au total')+card(cnt(S.students,'F'),'Filles')+card(cnt(S.students,'M'),'Garçons')+card(l.length,'Effectif '+UI.cls)+card(c('P'),'Présents aujourd’hui')+card(c('A'),'Absents')+card(c('R'),'Retards')+card(f(classAvg(l)),'Moyenne '+UI.cls)+'</div>'+T(['Classe','Effectif','Filles','Garçons','Moyenne'],rows)+(S.students.length?'':'<button class="btn pri" data-act="demo">Charger des élèves d’exemple dans '+UI.cls+'</button>');
+},
+liste(){
+const l=cs();
+return '<div class="tools"><span class="lead">'+l.length+' élèves, '+cnt(l,'F')+' filles, '+cnt(l,'M')+' garçons</span><button class="btn pri" data-act="new">Ajouter un élève</button></div>'+(l.length<LIMITS.classMin?'<p class="lead">Classe '+esc(UI.cls)+' : '+l.length+' élèves, en dessous du minimum de '+LIMITS.classMin+'.</p>':'')+(l.length?'<div class="prn-liste">'+T(SH,l.map(srow))+'</div>':empty());
+},
+gf(){
+let F=0,M=0;
+const rows=ALL.map(k=>{const g=S.students.filter(s=>s.cl===k),a=cnt(g,'F'),b=cnt(g,'M');F+=a;M+=b;return[k,g.length,a,b,'<div class="sb"><i style="width:'+(g.length?a/g.length*100:0)+'%"></i></div>']});
+rows.push(['<b>Total</b>',F+M,F,M,'']);
+const l=cs();
+const part=(t,a)=>'<h2>'+t+' ('+a.length+')</h2>'+(a.length?T(SH,a.map(srow)):'<p class="lead">Aucun élève.</p>');
+return '<p class="lead">La barre indique la part de filles dans chaque classe.</p>'+T(['Classe','Effectif','Filles','Garçons','Répartition'],rows)+part('Filles de '+UI.cls,l.filter(s=>s.sx==='F'))+part('Garçons de '+UI.cls,l.filter(s=>s.sx==='M'));
+},
+fiche(){
+const s=UI.isNew?{}:S.students.find(x=>x.id===UI.sel)||{};
+const yo=/^\d{4}$/.test(s.nai||'');
+const inp=(n,l,t,v)=>'<label>'+l+'<input name="'+n+'" type="'+t+'" value="'+esc(v)+'"'+(n==='nom'||n==='pre'?' required':'')+(t==='number'?' min="1900" max="2100" step="1"':'')+'></label>';
+const ph=UI.isNew||!s.id?UI.ph:s.ph;
+const photo='<div class="phr">'+(ph?'<img class="ph" src="'+esc(ph)+'" alt="Photo de profil">':'<span class="ph">'+ini(s)+'</span>')+'<div class="tools"><label class="btn">Choisir une photo<input type="file" accept="image/*" data-bind="photo" hidden></label>'+(ph?'<button class="btn dng" data-act="rmph">Retirer la photo</button>':'')+'</div></div>';
+const info=s.id?'<p class="lead">Les modifications sont enregistrées automatiquement. Moyenne générale '+f(gen(s.id,'0'))+', '+dates(s.id,'A').length+' absences, '+dates(s.id,'R').length+' retards.</p>':'';
+return '<div class="tools">'+(cs().length?stuSel():'')+'<button class="btn" data-act="new">Nouvel élève</button></div>'+photo+'<form data-form="stu" class="fg">'+inp('nom','Nom','text',s.nom)+inp('pre','Prénom','text',s.pre)+'<label>Sexe<select name="sx"><option value="F"'+(s.sx==='F'?' selected':'')+'>Fille</option><option value="M"'+(s.sx==='M'?' selected':'')+'>Garçon</option></select></label>'+'<label>Précision de la date de naissance<select name="nm"><option value="d"'+(yo?'':' selected')+'>Date exacte</option><option value="y"'+(yo?' selected':'')+'>Année seulement (vers…)</option></select></label>'+inp('nai','Date de naissance',yo?'number':'date',s.nai)+inp('ln','Lieu de naissance','text',s.ln)+inp('num','Numéro','text',s.num)+inp('tut','Tuteur','text',s.tut)+inp('tel','Téléphone','tel',s.tel)+inp('ad','Adresse','text',s.ad)+inp('pn','Nom du père','text',s.pn)+inp('pp','Profession du père','text',s.pp)+inp('pc','Contact du père','tel',s.pc)+inp('mn','Nom de la mère','text',s.mn)+inp('mp','Profession de la mère','text',s.mp)+inp('mc','Contact de la mère','tel',s.mc)+'<label>Classe<select name="cl">'+ALL.map(k=>'<option'+(k===(s.cl||UI.cls)?' selected':'')+'>'+k+'</option>').join('')+'</select></label><div class="tools"><button class="btn pri">Enregistrer</button>'+(s.id?'<button type="button" class="btn dng" data-act="delstu">Supprimer</button>':'')+'</div></form>'+info;
+},
+presence(){
+const l=cs(),d=UI.date;
+return '<div class="tools"><input type="date" data-bind="date" value="'+d+'" aria-label="Date"><button class="btn" data-act="allp">Tous présents</button></div>'+(l.length?T(['Élève','Statut'],l.map(s=>{const v=S.att[d+'|'+s.id]||'';return[nm(s),[['P','Présent'],['A','Absent'],['R','Retard']].map(x=>'<button class="chip'+(v===x[0]?' on '+x[0]:'')+'" data-act="att" data-id="'+s.id+'" data-v="'+x[0]+'">'+x[1]+'</button>').join('')]})):empty());
+},
+imp(){
+return '<p class="lead">Colonnes : Nom, Prénom, Sexe (F/M), Naissance, Tuteur, Téléphone, Classe. Élève existant : mis à jour, sinon ajouté. Classe vide ou inconnue : '+esc(UI.cls)+'.</p><br><div class="tools"><label class="btn pri">Choisir un fichier<input type="file" accept=".xlsx,.xls,.csv" data-bind="import" hidden></label><button class="btn" data-act="model">Télécharger le modèle</button></div><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+exp(){
+return '<p class="lead">Le fichier contient trois feuilles pour toutes les classes : Élèves (avec la moyenne générale), Notes et Présences.</p><br><div class="tools"><button class="btn pri" data-act="export">Exporter vers Excel</button></div><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+imprimer(){
+const types=['liste','fiche','bulletin','notes','edt'];
+const t=types.includes(UI.ptype)?UI.ptype:'liste';
+return '<div class="tools noprint"><select data-bind="ptype" aria-label="Document">'+types.map(k=>'<option value="'+k+'"'+(k===t?' selected':'')+'>'+DOCLBL[k]+'</option>').join('')+'</select></div>'+docUI(t);
+},
+idcard(){return docUI('idcard')},
+cert(){return docUI('cert')},
+stucard(){return docUI('stucard')},
+tpl(){
+const doc=UI.tdoc,tl=tplList(doc),act=activeTpl(doc),cfg=DOCS[doc];
+const ed=UI.tedit?tl.find(x=>x.id===UI.tedit&&!x.def):null;
+const kinds={def:'Par défaut',custom:'Personnalisé',imported:'Importé'};
+const b=(a,id,label,cls)=>'<button class="btn'+(cls?' '+cls:'')+'" data-act="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';
+const rows=tl.map(x=>[esc(x.name),kinds[x.kind]||'Personnalisé',(x.id===act.id?'<span>Utilisé</span>':b('tplUse',x.id,'Utiliser'))+b('tpldup',x.id,'Dupliquer')+(x.def?'':b('tpledit',x.id,'Modifier')+b('tpldel',x.id,'Supprimer','dng'))]);
+const dsel='<select data-bind="tdoc" aria-label="Document">'+Object.keys(DOCLBL).map(k=>'<option value="'+k+'"'+(k===doc?' selected':'')+'>'+DOCLBL[k]+'</option>').join('')+'</select>';
+const edh=ed?'<form data-form="tplsave" class="fg"><label>Nom du modèle<input name="name" value="'+esc(ed.name)+'" required></label><label class="wide">Contenu (HTML)<textarea name="html" rows="12" class="tplta">'+esc(ed.html)+'</textarea></label><label class="wide">Style (CSS, facultatif)<textarea name="css" rows="6" class="tplta">'+esc(ed.css||'')+'</textarea></label><div class="tools"><button class="btn pri">Enregistrer</button><button type="button" class="btn" data-act="tplcancel">Annuler</button></div></form>':'';
+return '<div class="tools">'+dsel+'<button class="btn pri" data-act="tplnew">Nouveau modèle vierge</button><label class="btn">Importer un modèle<input type="file" accept=".html,.htm,.txt" data-bind="tplimport" hidden></label></div><p class="lead">Le modèle par défaut ne peut pas être modifié : dupliquez-le pour créer le vôtre.</p>'+T(['Modèle','Type','Actions'],rows)+edh+'<p class="lead">Champs disponibles : '+cfg.ph+'</p><p class="lead">Pour un champ à remplir avant l’impression, écrivez {{?Libellé}} dans le modèle.</p><p class="lead" role="status">'+esc(UI.msg)+'</p><h2>Aperçu du document</h2><iframe class="docframe" title="Aperçu du document" sandbox="allow-same-origin" srcdoc="'+esc(buildDoc(doc,ed||act))+'"></iframe>';
+},
+ttg(){
+return '<div class="tools noprint"><button class="btn pri" data-act="print">Imprimer</button></div><p class="lead">Pas de cours le mercredi après-midi, sauf pour la 1ère S, la Terminale L et la Terminale S.</p>'+LEVELS.map(l=>l.c.map(c=>'<h2>Classe '+esc(c)+'</h2>'+ttTable(c,false)).join('')).join('');
+},
+ttl(){
+const lv=LEVELS.find(l=>l.n===UI.fl);
+const pool=lv?lv.c:ALL;
+if(UI.fc&&!pool.includes(UI.fc))UI.fc='';
+const list=UI.fc?[UI.fc]:pool.slice();
+if(UI.fs==='alpha')list.sort((a,b)=>a.localeCompare(b));
+const opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+t+'</option>';
+const bar='<div class="tools noprint"><select data-bind="fl" aria-label="Niveau">'+opt('','Tous les niveaux',UI.fl)+LEVELS.map(l=>opt(l.n,l.n,UI.fl)).join('')+'</select><select data-bind="fc" aria-label="Classe">'+opt('','Toutes les classes',UI.fc)+pool.map(c=>opt(c,c,UI.fc)).join('')+'</select><select data-bind="fs" aria-label="Trier par">'+opt('level','Ordre des niveaux',UI.fs)+opt('alpha','Ordre alphabétique',UI.fs)+'</select><button class="btn pri" data-act="print">Imprimer</button></div>';
+return bar+'<p class="lead noprint">Choisissez une matière pour chaque créneau. Les modifications sont enregistrées automatiquement.</p><p class="lead">Pas de cours le mercredi après-midi, sauf pour la 1ère S, la Terminale L et la Terminale S.</p>'+list.map(c=>'<h2>Classe '+esc(c)+'</h2>'+ttTable(c,true)).join('');
+},
+pwdmod(){
+const pin=(n,l)=>'<label>'+l+'<input name="'+n+'" type="password" inputmode="numeric" maxlength="4" pattern="\\d{4}" autocomplete="off" required></label>';
+return '<form data-form="pwd" class="fg">'+pin('cur','Code actuel')+pin('n1','Nouveau code')+pin('n2','Confirmer le nouveau code')+'<div class="tools"><button class="btn pri">Modifier</button></div></form><p class="lead">Après la modification, l’application vous demandera de vous reconnecter.</p><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+user(){
+return '<form data-form="user" class="fg"><label>Code actuel<input name="cur" type="password" inputmode="numeric" maxlength="4" pattern="\\d{4}" autocomplete="off" required></label><label>Nom d’utilisateur (laisser vide pour le supprimer)<input name="user" value="'+esc(S.user||'')+'" autocomplete="off"></label><div class="tools"><button class="btn pri">Appliquer</button></div></form><p class="lead">'+(S.user?'Nom d’utilisateur actuel : '+esc(S.user):'Aucun nom d’utilisateur défini.')+'</p><p class="lead">Après la modification, l’application vous demandera de vous reconnecter.</p><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+pwdres(){
+return '<p class="lead">La réinitialisation supprime le code actuel. Vous devrez en créer un nouveau à la prochaine connexion. Vos données sont conservées.</p><br><div class="tools"><button class="btn dng" data-act="pwdreset">Réinitialiser</button></div><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+lang(){
+return '<div class="tools">'+LANGS.map(x=>'<button class="btn'+(x[0]===lang?' pri':'')+'" data-act="lang" data-id="'+x[0]+'" data-nt>'+x[1]+'</button>').join('')+'</div><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+clsadd(){
+return '<form data-form="clsadd" class="fg"><label>Nom de la classe<input name="name" required></label><label>Niveau<select name="lv">'+LEVELS.map((l,i)=>'<option value="'+i+'">'+l.n+'</option>').join('')+'</select></label><label>Nouveau niveau (facultatif)<input name="nl"></label><div class="tools"><button class="btn pri">Ajouter</button></div></form><h2>Ajouter un niveau prédéfini</h2>'+PRESETS.map((p,i)=>{const done=p.c.every(c=>ALL.some(x=>NK(x)===NK(c)));return '<div class="tools"><button class="btn" data-act="preset" data-id="'+i+'"'+(done?' disabled':'')+'>'+p.n+' : '+p.c.join(', ')+'</button>'+(done?'<span class="lead">Déjà ajouté</span>':'')+'</div>'}).join('')+'<p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+clsedit(){
+return '<form data-form="clsedit" class="fg"><label>Classe<select name="old">'+ALL.map(c=>'<option value="'+c+'"'+(c===UI.cls?' selected':'')+'>'+c+'</option>').join('')+'</select></label><label>Nouveau nom<input name="name" required></label><div class="tools"><button class="btn pri">Modifier</button></div></form><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+clsdel(){
+return '<form data-form="clsdel" class="fg"><label>Classe<select name="old">'+ALL.map(c=>'<option value="'+c+'"'+(c===UI.cls?' selected':'')+'>'+c+'</option>').join('')+'</select></label><div class="tools"><button class="btn dng">Supprimer</button></div></form><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+about(){
+const hasImg=!!(S.icon&&S.icon.startsWith('data:image/'));
+const icons=['📚','🎓','🏫','📝','📊','🏆','⭐','🧑‍🏫'];
+return '<form data-form="about" class="fg"><label>Nom de l’application<input name="name" value="'+esc(S.name||tx('Suivi de classe'))+'" required></label><label>Nom de l’établissement<input name="school" value="'+esc(S.school||'')+'"></label><label>Ville<input name="city" value="'+esc(S.city||'')+'"></label><div class="tools"><button class="btn pri">Appliquer</button></div></form><h2>Icône de l’application</h2><div class="phr">'+iconHTML()+'<div class="tools">'+icons.map(e=>'<button class="chip" data-nt data-act="icon" data-id="'+e+'">'+e+'</button>').join('')+'<label class="btn">Importer une image<input type="file" accept="image/*" data-bind="icon" hidden></label><label class="btn'+(hasImg?'':' off')+'">Modifier l’image<input type="file" accept="image/*" data-bind="icon" hidden'+(hasImg?'':' disabled')+'></label><button class="btn dng" data-act="delicon"'+(hasImg?'':' disabled')+'>Supprimer l’image</button></div></div><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+absences(){return trk('A')},
+retards(){return trk('R')},
+notes(){
+if(!cs().length)return empty();
+const n=S.notes.map((x,i)=>[x,i]).filter(p=>p[0].e===UI.sel);
+return '<div class="tools">'+stuSel()+'</div><form data-form="note" class="tools"><select name="m" aria-label="Matière">'+Object.keys(SUBJ).map(m=>'<option value="'+m+'"'+(m===UI.nsub?' selected':'')+'>'+m+'</option>').join('')+'</select><select name="t" aria-label="Trimestre"><option value="1">Trimestre 1</option><option value="2">Trimestre 2</option><option value="3">Trimestre 3</option></select><input name="v" type="number" min="0" max="20" step="0.25" required placeholder="Note sur 20"><button class="btn pri">Ajouter la note</button><button type="button" class="btn" data-act="addsubj">Ajouter une matière</button></form>'+(UI.addSubj?'<form data-form="subj" class="tools"><input name="sname" placeholder="Nom de la matière" aria-label="Nom de la matière" required><input name="scoef" type="number" min="0.5" step="0.5" value="1" aria-label="Coefficient" required><button class="btn pri">Ajouter</button><button type="button" class="btn" data-act="cancelsubj">Annuler</button></form>':'')+(n.length?T(['Matière','Trimestre','Note','Action'],n.map(p=>[p[0].m,'Trimestre '+p[0].t,f(p[0].v)+' / 20','<button class="btn dng" data-act="delnote" data-id="'+p[1]+'">Supprimer</button>'])):'<p class="lead">Aucune note pour cet élève.</p>')+'<p class="lead" role="status">'+esc(UI.msg)+'</p>';
+},
+bulletin(){
+const l=cs();
+if(!l.length)return empty();
+const s=l.find(x=>x.id===UI.sel),t=UI.tri,g=gen(s.id,t);
+const rk=l.map(x=>gen(x.id,t)).filter(v=>v!==null).sort((a,b)=>b-a);
+const card=(a,b)=>'<div class="card"><b>'+a+'</b><span>'+b+'</span></div>';
+return '<div class="tools noprint">'+stuSel()+'<select data-bind="tri" aria-label="Période">'+[['1','Trimestre 1'],['2','Trimestre 2'],['3','Trimestre 3'],['0','Année']].map(x=>'<option value="'+x[0]+'"'+(x[0]===t?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><button class="btn pri" data-act="print">Imprimer</button></div><h2>'+nm(s)+'</h2><p class="lead">'+esc(s.cl)+', '+(t==='0'?'année':'trimestre '+t)+'</p><br>'+T(['Matière','Coefficient','Moyenne sur 20'],subjAvg(s.id,t).map(r=>[r[0],SUBJ[r[0]],f(r[1])]))+'<div class="cards">'+card(f(g),'Moyenne générale')+card(g===null?'—':(rk.indexOf(g)+1)+' / '+rk.length,'Rang')+card(dates(s.id,'A').length,'Absences')+card(dates(s.id,'R').length,'Retards')+'</div><p class="lead">Appréciation : '+apprec(g)+'</p>';
+}
+};
+const ensure=()=>{if(UI.isNew)return;if(!cs().some(s=>s.id===UI.sel))UI.sel=(cs()[0]||{}).id||''};
+const side=$('side');
+const nav=$('nav');
+const toggle=$('toggle');
+const view=$('view');
+const clsSel=$('cls');
+$('lockBtn').innerHTML=svg('lock')+'<span class="txt">Verrouiller</span>';
+toggle.innerHTML=svg('menu');
+const fillCls=()=>{
+clsSel.innerHTML=LEVELS.map(l=>'<optgroup label="'+l.n+'">'+l.c.map(c=>'<option value="'+c+'">'+c+'</option>').join('')+'</optgroup>').join('');
+clsSel.value=UI.cls;
+};
+fillCls();
+nav.innerHTML=items.map(it=>{
+const attr=it.children?'data-sub="'+it.id+'"':'data-go="'+it.id+'"';
+const b='<button class="row" title="'+it.label+'" '+attr+'>'+svg(it.icon)+'<span class="txt">'+it.label+'</span>'+(it.children?'<span class="chev">'+svg('chev')+'</span>':'')+'</button>';
+const s=it.children?'<div class="sub" id="sub-'+it.id+'">'+it.children.map(c=>c.h?'<span class="label">'+c.h+'</span>':'<button class="row" data-go="'+c.id+'"><span class="txt">'+c.label+'</span></button>').join('')+'</div>':'';
+return b+s;
+}).join('');
+function render(){
+ensure();
+$('vt').textContent=TITLES[UI.view];
+clsSel.value=UI.cls;
+nav.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===UI.view));
+$('levels').innerHTML=LEVELS.map((l,i)=>'<button class="row'+(l.c.includes(UI.cls)?' cur':'')+'" data-lv="'+i+'" title="'+l.n+'"><span class="dot" style="--c:'+COL[i%COL.length]+'"></span><span class="txt">'+l.n+'</span><span class="cnt">'+S.students.filter(s=>l.c.includes(s.cl)).length+'</span></button>').join('');
+view.innerHTML=V[UI.view]();
+}
+function go(v){
+UI.view=v;
+UI.edit='';
+UI.tedit='';
+UI.ph='';
+UI.msg='';
+UI.nsub='';
+UI.addSubj=false;
+render();
+if(window.innerWidth<=700)setOpen(false);
+}
+function setOpen(open){
+side.classList.toggle('open',open);
+toggle.setAttribute('aria-expanded',String(open));
+}
+toggle.addEventListener('click',()=>setOpen(!side.classList.contains('open')));
+nav.addEventListener('click',e=>{
+const b=e.target.closest('button');
+if(!b)return;
+if(b.dataset.sub){
+if(!side.classList.contains('open'))setOpen(true);
+$('sub-'+b.dataset.sub).classList.toggle('show');
+return;
+}
+UI.isNew=false;
+go(b.dataset.go);
+});
+$('levels').addEventListener('click',e=>{
+const b=e.target.closest('[data-lv]');
+if(!b)return;
+UI.cls=LEVELS[Number(b.dataset.lv)].c[0];
+UI.edit='';
+render();
+});
+clsSel.addEventListener('change',()=>{UI.cls=clsSel.value;UI.pall=false;UI.isNew=false;UI.edit='';render()});
+$('lockBtn').addEventListener('click',()=>lockApp('',true));
+$('outBtn').innerHTML=svg('logout')+'<span class="txt">Déconnexion</span>';
+$('outBtn').addEventListener('click',()=>signOut());
+const demo=()=>{
+const N=['Rakoto','Rabe','Randria','Rasoa','Razafy','Andry','Hery','Faly'],P=['Aina','Tiana','Mamy','Lova','Fara','Nirina','Toky','Soa'],td=today();
+N.forEach((n,i)=>{
+if(addBlock(UI.cls))return;
+const id='d'+Date.now().toString(36)+i;
+S.students.push({id,nom:n,pre:P[i],sx:i%2?'F':'M',nai:'2012-0'+(i+1)+'-15',tut:'',tel:'',cl:UI.cls});
+Object.keys(SUBJ).forEach(m=>S.notes.push({e:id,m,t:'1',v:Math.round((6+Math.random()*13)*4)/4}));
+const r=Math.random();
+S.att[td+'|'+id]=r<.7?'P':r<.85?'A':'R';
+});
+};
+view.addEventListener('click',e=>{
+const b=e.target.closest('[data-act]');
+if(!b)return;
+const a=b.dataset.act,id=b.dataset.id,v=b.dataset.v;
+if(a==='open'){const s=S.students.find(x=>x.id===id);UI.cls=s.cl;UI.sel=id;UI.isNew=false;go('fiche');return}
+if(a==='new'){UI.isNew=true;go('fiche');return}
+if(a==='print'){window.print();return}
+if(a==='addsubj'){UI.addSubj=true;UI.msg='';render();return}
+if(a==='cancelsubj'){UI.addSubj=false;render();return}
+if(a==='preset'){
+const p=PRESETS[Number(id)];
+let lv=LEVELS.find(l=>NK(l.n)===NK(p.n));
+if(!lv){lv={n:p.n,c:[]};LEVELS.push(lv)}
+const added=p.c.filter(c=>!ALL.some(x=>NK(x)===NK(c)));
+added.forEach(c=>lv.c.push(c));
+LEVELS=LEVELS.filter(l=>l.c.length);
+LEVELS.sort((x,y)=>rank(x.n)-rank(y.n));
+if(added.length)UI.cls=added[0];
+setClasses();
+UI.msg=OK;
+render();
+return;
+}
+if(a==='lang'){
+lang=id;
+S.lang=id;
+save();
+document.documentElement.lang=id;
+applyBrand();
+UI.msg=OK;
+render();
+trAll();
+return;
+}
+if(a==='delicon'){
+if(!confirm(tx('Supprimer l’image de l’icône ?')))return;
+delete S.icon;
+save();
+applyBrand();
+UI.msg=OK;
+render();
+return;
+}
+if(a==='icon'){S.icon=id;save();applyBrand();UI.msg=OK;render();return}
+if(a==='pwdreset'){
+if(!confirm(tx('Réinitialiser le mot de passe ? Vous devrez vous reconnecter.')))return;
+lsDel(CK);
+stored=null;
+lockApp('Mot de passe réinitialisé. Reconnectez-vous et créez un nouveau code.');
+return;
+}
+if(a==='printdoc'){
+const fr=document.getElementById('docframe');
+if(fr&&fr.contentWindow){fr.contentWindow.focus();fr.contentWindow.print()}
+return;
+}
+if(a==='tplmgr'){UI.tdoc=id;go('tpl');return}
+if(a==='tplUse'){S.tsel=S.tsel||{};S.tsel[UI.tdoc]=id;UI.msg=OK}
+if(a==='tpldup'){
+const src=tplList(UI.tdoc).find(x=>x.id===id);
+if(src){
+const n={id:newTid(),name:tx('Copie de')+' '+tx(src.name),doc:UI.tdoc,html:src.html,css:src.css||'',kind:'custom'};
+(S.tpls=S.tpls||[]).push(n);
+UI.tedit=n.id;
+UI.msg=OK;
+}
+}
+if(a==='tplnew'){
+const n={id:newTid(),name:tx('Nouveau modèle'),doc:UI.tdoc,html:'<h2>{{ecole}}</h2>\n<p></p>',css:'',kind:'custom'};
+(S.tpls=S.tpls||[]).push(n);
+UI.tedit=n.id;
+UI.msg=OK;
+}
+if(a==='tpledit'){UI.tedit=id;UI.msg='';render();return}
+if(a==='tplcancel'){UI.tedit='';render();return}
+if(a==='tpldel'){
+if(!confirm(tx('Supprimer ce modèle ?')))return;
+S.tpls=(S.tpls||[]).filter(x=>x.id!==id);
+if(S.tsel&&S.tsel[UI.tdoc]===id)delete S.tsel[UI.tdoc];
+if(UI.tedit===id)UI.tedit='';
+UI.msg=OK;
+}
+if(a==='rmph'){
+if(UI.isNew||!UI.sel)UI.ph='';
+else{const o=S.students.find(x=>x.id===UI.sel);if(o)delete o.ph}
+}
+if(a==='model'){
+saveTable('modele-eleves',[['Élèves',[{Nom:'Rakoto','Prénom':'Aina',Sexe:'F',Naissance:'15/03/2012',Tuteur:'',Téléphone:'','Lieu de naissance':'',Adresse:'','Nom du père':'','Profession du père':'','Contact du père':'','Nom de la mère':'','Profession de la mère':'','Contact de la mère':'',Classe:'5ème 1'}]]]).then(m=>{UI.msg=m;render()});
+return;
+}
+if(a==='export'){
+if(!S.students.length){UI.msg='Aucun élève à exporter.';render();return}
+exportAll().then(m=>{UI.msg=m;render()});
+return;
+}
+if(a==='edit'){UI.edit=id;UI.sel=id;UI.isNew=false;render();return}
+if(a==='cancel'){UI.edit='';render();return}
+if(a==='saveedit'){
+const o=S.students.find(x=>x.id===id),d={};
+b.closest('tr').querySelectorAll('[data-f]').forEach(i=>{d[i.dataset.f]=i.value});
+if(!o||!d.nom.trim()||!d.pre.trim())return;
+Object.assign(o,{nom:d.nom.trim(),pre:d.pre.trim(),sx:d.sx,nai:d.nai,tut:d.tut});
+UI.edit='';
+UI.sel=id;
+}
+if(a==='del'&&confirm(tx('Supprimer cet élève et toutes ses données ?')))delStu(id);
+if(a==='att'){const k=UI.date+'|'+id;if(S.att[k]===v)delete S.att[k];else S.att[k]=v}
+if(a==='allp')cs().forEach(s=>{S.att[UI.date+'|'+s.id]='P'});
+if(a==='delnote')S.notes.splice(Number(id),1);
+if(a==='demo')demo();
+if(a==='delstu'&&confirm(tx('Supprimer cet élève et toutes ses données ?')))delStu(UI.sel);
+save();
+render();
+});
+view.addEventListener('change',e=>{
+if(e.target.name==='nm'&&e.target.form){
+const i=e.target.form.elements.nai,v=i.value,y=e.target.value==='y';
+i.type=y?'number':'date';
+if(y){i.min='1900';i.max='2100';i.step='1'}
+else{i.removeAttribute('min');i.removeAttribute('max');i.removeAttribute('step')}
+i.value=y&&/^\d{4}/.test(v)?v.slice(0,4):'';
+}
+const fm=e.target.closest('form[data-form="stu"]');
+if(fm){
+const o=UI.isNew?null:S.students.find(x=>x.id===UI.sel);
+const d=Object.fromEntries(new FormData(fm));
+if(!o||!d.nom.trim()||!d.pre.trim())return;
+if(o&&d.cl!==o.cl&&classBlock(d.cl)){alert(classBlock(d.cl));render();return}
+applyStu(o,d);
+save();
+if(o.cl!==UI.cls){UI.cls=o.cl;render();return}
+refreshCounts();
+const op=view.querySelector('[data-bind="sel"] option:checked');
+if(op)op.textContent=o.nom.toUpperCase()+' '+o.pre;
+return;
+}
+const b=e.target.dataset.bind;
+if(!b)return;
+const v=e.target.value;
+if(b==='photo'){
+const file=e.target.files[0];
+if(!file)return;
+shrink(file).then(u=>{
+const o=(UI.isNew||!UI.sel)?null:S.students.find(x=>x.id===UI.sel);
+if(o){o.ph=u;save()}else UI.ph=u;
+render();
+}).catch(()=>{});
+return;
+}
+if(b==='import'){
+const file=e.target.files[0];
+if(!file)return;
+UI.msg='Lecture en cours…';
+render();
+importFile(file).then(m=>{UI.msg=m;save();render()}).catch(()=>{UI.msg='Lecture impossible : fichier invalide, ou connexion nécessaire pour charger le lecteur Excel. Essayez un fichier CSV.';render()});
+return;
+}
+if(b==='icon'){
+const file=e.target.files[0];
+if(!file)return;
+shrink(file).then(u=>{S.icon=u;save();applyBrand();UI.msg=OK;render()}).catch(()=>{});
+return;
+}
+if(b==='tt'){
+const cl=e.target.dataset.cl,k=e.target.dataset.k;
+S.tt=S.tt||{};
+S.ttv=2;
+const g=S.tt[cl]||(S.tt[cl]={});
+if(v)g[k]=v;
+else delete g[k];
+save();
+return;
+}
+if(b==='fl'){UI.fl=v;UI.fc=''}
+if(b==='fc')UI.fc=v;
+if(b==='fs')UI.fs=v;
+if(b==='dscope')UI.dscope=v;
+if(b==='tpl'){S.tsel=S.tsel||{};S.tsel[e.target.dataset.doc]=v;save()}
+if(b==='tval'){
+const tid=e.target.dataset.tid,k=e.target.dataset.k;
+S.tvals=S.tvals||{};
+(S.tvals[tid]||(S.tvals[tid]={}))[k]=v;
+save();
+}
+if(b==='tdoc'){UI.tdoc=v;UI.tedit=''}
+if(b==='tplimport'){
+const file=e.target.files[0];
+if(!file)return;
+readText(file).then(txt=>{
+const c=parseTpl(txt);
+const n={id:newTid(),name:cleanName(file.name.replace(/\.[^.]+$/,''))||'Modèle',doc:UI.tdoc,html:c.html,css:c.css,kind:'imported'};
+(S.tpls=S.tpls||[]).push(n);
+S.tsel=S.tsel||{};
+S.tsel[UI.tdoc]=n.id;
+UI.msg=OK;
+save();
+render();
+}).catch(()=>{UI.msg='Fichier de modèle illisible.';render()});
+return;
+}
+if(b==='pclass'){
+if(v==='__all')UI.pall=true;
+else{UI.pall=false;UI.cls=v}
+}
+if(b==='ptype')UI.ptype=v;
+if(b==='subj')UI.subj=v;
+if(b==='date'&&v)UI.date=v;
+if(b==='sel'){UI.sel=v;UI.isNew=false}
+if(b==='tri')UI.tri=v;
+render();
+});
+view.addEventListener('submit',e=>{
+e.preventDefault();
+const d=Object.fromEntries(new FormData(e.target));
+const t=e.target.dataset.form;
+if(t==='subj'){
+const sn=cleanName(d.sname),sc=Number(d.scoef);
+if(!sn||!(sc>0))return;
+if(Object.keys(SUBJ).some(m=>NK(m)===NK(sn))){UI.msg='Cette matière existe déjà.';render();return}
+SUBJ[sn]=sc;
+S.subjects=SUBJ;
+UI.nsub=sn;
+UI.addSubj=false;
+UI.msg=OK;
+save();
+render();
+return;
+}
+if(t==='tplsave'){
+const x=(S.tpls||[]).find(q=>q.id===UI.tedit);
+if(x){
+const c=parseTpl(String(d.html||''));
+x.name=cleanName(d.name)||x.name;
+x.html=c.html;
+x.css=(String(d.css||'')+'\n'+c.css).trim();
+UI.tedit='';
+UI.msg=OK;
+save();
+}
+render();
+return;
+}
+if(t==='user'){setUser(d);return}
+if(t==='pwd'){changePwd(d);return}
+if(t==='about'){
+S.name=cleanName(d.name)||S.name;
+S.school=cleanName(d.school);
+S.city=cleanName(d.city);
+save();
+applyBrand();
+UI.msg=OK;
+render();
+return;
+}
+if(t==='clsadd'){
+const nn=cleanName(d.name),nl=cleanName(d.nl);
+if(!nn)return;
+if(ALL.some(c=>NK(c)===NK(nn))){UI.msg='Ce nom de classe existe déjà.';render();return}
+const ex=nl?LEVELS.find(l=>NK(l.n)===NK(nl)):LEVELS[Number(d.lv)];
+if(ex)ex.c.push(nn);
+else LEVELS.push({n:nl,c:[nn]});
+UI.cls=nn;
+setClasses();
+UI.msg=OK;
+render();
+return;
+}
+if(t==='clsedit'){
+const old=d.old,nn=cleanName(d.name);
+if(!nn)return;
+if(NK(nn)!==NK(old)&&ALL.some(c=>NK(c)===NK(nn))){UI.msg='Ce nom de classe existe déjà.';render();return}
+LEVELS.forEach(l=>{l.c=l.c.map(c=>c===old?nn:c)});
+S.students.forEach(s=>{if(s.cl===old)s.cl=nn});
+if(S.tt&&S.tt[old]){S.tt[nn]=S.tt[old];delete S.tt[old]}
+if(UI.cls===old)UI.cls=nn;
+setClasses();
+UI.msg=OK;
+render();
+return;
+}
+if(t==='clsdel'){
+const c=d.old;
+if(ALL.length<=1){UI.msg='Impossible : il faut au moins une classe.';render();return}
+const n=S.students.filter(s=>s.cl===c).length;
+if(!confirm(tx('Supprimer la classe '+c+' et ses '+n+' élèves ?')))return;
+S.students.filter(s=>s.cl===c).forEach(s=>delStu(s.id));
+if(S.tt)delete S.tt[c];
+LEVELS.forEach(l=>{l.c=l.c.filter(x=>x!==c)});
+LEVELS=LEVELS.filter(l=>l.c.length);
+setClasses();
+UI.msg=OK;
+render();
+return;
+}
+if(t==='note'&&UI.sel)S.notes.push({e:UI.sel,m:d.m,t:d.t,v:Math.min(20,Math.max(0,Number(d.v)))});
+if(t==='stu'){
+const ne=UI.isNew||!UI.sel;
+const err=ne?addBlock(d.cl):d.cl!==(S.students.find(x=>x.id===UI.sel)||{}).cl?classBlock(d.cl):'';
+if(err){alert(err);return}
+const o=ne?{id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}:S.students.find(x=>x.id===UI.sel);
+applyStu(o,d);
+if(ne&&UI.ph)o.ph=UI.ph;
+UI.ph='';
+if(ne)S.students.push(o);
+UI.sel=o.id;
+UI.isNew=false;
+UI.cls=o.cl;
+}
+save();
+render();
+});
+const MODES={
+create:['Créez votre code d’accès','Choisissez un code à 4 chiffres pour protéger le logiciel.'],
+confirm:['Confirmez votre code','Saisissez le même code une seconde fois.'],
+verify:['Accès sécurisé','Saisissez votre code à 4 chiffres.']
+};
+const N=4;
+const STEP=36;
+const body=document.body;
+const lock=$('lock');
+const dial=$('dial');
+const ring=$('ring');
+const arcsBox=$('arcs');
+const out=$('out');
+const status=$('status');
+const logLock=$('logLock');
+let stored=lsGet(CK);
+let mode=stored?'verify':'create';
+let first='';
+let locked=false;
+let code='';
+let busy=false;
+let rot=0;
+const logs=[];
+function log(kind,text){
+logs.push([kind,text]);
+logLock.innerHTML=logs.slice(-4).map(e=>'<div class="ln '+e[0]+'">'+e[1]+'</div>').join('');
+}
+function setMode(m){
+mode=m;
+$('lt').textContent=MODES[m][0];
+$('ll').textContent=MODES[m][1];
+$('forgot').hidden=m!=='verify';
+$('luser').hidden=!(m==='verify'&&S.user&&!locked);
+}
+const hash=async s=>{
+const t=new TextEncoder().encode('suivi:'+s);
+if(window.crypto&&crypto.subtle){
+const b=await crypto.subtle.digest('SHA-256',t);
+return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+}
+let h=5381;
+for(const c of t)h=(h*33+c)>>>0;
+return 'f'+h;
+};
+const R=150;
+const C=2*Math.PI*R;
+const gap=34;
+const seg=C/N-gap;
+const gapDeg=gap/C*360;
+arcsBox.innerHTML=Array.from({length:N},(_,i)=>'<circle cx="160" cy="160" r="'+R+'" stroke-dasharray="'+seg+' '+(C-seg)+'" transform="rotate('+(-90+i*90+gapDeg/2)+' 160 160)"/>').join('');
+const arcs=Array.from(arcsBox.querySelectorAll('circle'));
+for(let d=0;d<10;d++){
+const b=document.createElement('button');
+b.className='num';
+b.textContent=String(d);
+b.dataset.d=String(d);
+b.style.setProperty('--a',d*STEP+'deg');
+b.setAttribute('aria-label','Chiffre '+d);
+ring.appendChild(b);
+}
+const nums=Array.from(ring.children);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function turnTo(d){
+const delta=((-d*STEP-rot)%360+540)%360-180;
+rot+=delta;
+ring.style.transform='rotate('+rot+'deg)';
+nums.forEach(n=>n.classList.toggle('on',n.dataset.d===String(d)));
+}
+function paint(){
+arcs.forEach((a,i)=>a.classList.toggle('f',i<code.length));
+const last=code.slice(-1);
+out.textContent=last||'—';
+out.classList.toggle('idle',!last);
+}
+function reset(){
+code='';
+busy=false;
+lock.classList.remove('ok','err');
+status.innerHTML='&nbsp;';
+paint();
+turnTo(0);
+}
+function press(d){
+if(busy||code.length>=N)return;
+log('','keydown  '+d);
+turnTo(d);
+code+=String(d);
+paint();
+if(code.length<N){
+status.textContent='Chiffre '+code.length+' sur '+N;
+return;
+}
+finish();
+}
+async function finish(){
+busy=true;
+status.textContent='Vérification en cours…';
+await wait(500);
+const h=await hash(code);
+if(mode==='create'){
+first=h;
+log('','code enregistré, confirmation demandée');
+reset();
+setMode('confirm');
+return;
+}
+const ok=mode==='confirm'?h===first:(h===stored&&(!S.user||locked||$('luser').value.trim().toLowerCase()===S.user.toLowerCase()));
+if(ok){
+if(mode==='confirm'){stored=h;lsSet(CK,h)}
+lock.classList.add('ok');
+status.textContent='Accès autorisé';
+log('ok','✓ code vérifié');
+await wait(1500);
+enterApp();
+return;
+}
+lock.classList.add('err');
+log('err','✗ code invalide');
+if(mode==='confirm'){status.textContent='Les codes sont différents. Recommencez.';setMode('create')}
+else status.textContent=S.user?'Identifiants invalides. Saisissez-les de nouveau.':'Code invalide. Saisissez-le de nouveau.';
+await wait(1300);
+reset();
+}
+function enterApp(){
+locked=false;
+body.dataset.stage='app';
+lock.inert=true;
+app.inert=false;
+UI.view='dash';
+render();
+setTimeout(()=>setOpen(true),450);
+}
+function signOut(){
+UI.view='dash';
+UI.sel='';
+UI.isNew=false;
+UI.edit='';
+UI.tedit='';
+UI.msg='';
+UI.ph='';
+UI.addSubj=false;
+lockApp('Vous êtes déconnecté.',false,true);
+}
+function lockApp(msg,soft,out){
+setOpen(false);
+log('',out?'session fermée':'session verrouillée');
+setTimeout(()=>{
+body.dataset.stage='lock';
+app.inert=true;
+lock.inert=false;
+locked=!!soft;
+first='';
+$('luser').value='';
+setMode(stored?'verify':'create');
+reset();
+if(msg)status.textContent=msg;
+},350);
+}
+$('forgot').addEventListener('click',()=>{
+if(!confirm(tx('La réinitialisation efface le code et toutes les données (élèves, notes, présences). Continuer ?')))return;
+lsDel(CK);
+lsDel(KEY);
+S={students:[],notes:[],att:{},levels:S.levels,name:S.name,icon:S.icon,lang:S.lang,subjects:S.subjects,school:S.school,city:S.city,tt:S.tt,ttv:S.ttv,seq:S.seq,tpls:S.tpls,tsel:S.tsel,tvals:S.tvals};
+save();
+applyBrand();
+stored=null;
+log('err','données et code supprimés');
+setMode('create');
+reset();
+});
+ring.addEventListener('click',e=>{
+const b=e.target.closest('.num');
+if(b)press(Number(b.dataset.d));
+});
+document.addEventListener('keydown',e=>{
+if(body.dataset.stage!=='lock'||e.ctrlKey||e.metaKey||e.altKey||(e.target&&e.target.tagName==='INPUT'))return;
+if(/^\d$/.test(e.key)){press(Number(e.key));return;}
+if(e.key==='Backspace'&&!busy&&code.length){
+code=code.slice(0,-1);
+paint();
+log('','backspace');
+status.textContent=code.length?'Chiffre '+code.length+' sur '+N:'\u00a0';
+}
+});
+const LI={en:0,de:1,es:2,ru:3,th:4};
+const LANGS=[['fr','Français'],['en','English'],['de','Deutsch'],['es','Español'],['ru','Русский'],['th','ไทย']];
+const OK='Modification apportée et appliquée.';
+const PRESETS=[{n:'6ème',c:mk('6ème ',3)},{n:'3ème',c:mk('3ème ',3)},{n:'Terminale L',c:mk('TL',2)},{n:'Terminale S',c:mk('TS',2)}];
+const ORDER=['6ème','5ème','4ème','3ème','2nde','1ère L','1ère S','Terminale L','Terminale S'];
+const rank=n=>{const i=ORDER.indexOf(n);return i<0?99:i};
+const D={};
+const PAT=[];
+const K=(k,v)=>{
+const a=v.split('|');
+if(k.includes('{}'))PAT.push([new RegExp('^'+k.replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace(/\{\}/g,'(.+?)')+'$'),a,k.length]);
+else D[k]=a;
+};
+[
+['Suivi de classe','Class tracking|Klassenverwaltung|Seguimiento de clase|Журнал класса|ติดตามชั้นเรียน'],
+['Établissement','School|Schule|Centro escolar|Школа|สถานศึกษา'],
+['Niveaux','Levels|Stufen|Niveles|Уровни|ระดับชั้น'],
+['Verrouiller','Lock|Sperren|Bloquear|Заблокировать|ล็อก'],
+['Administrateur','Administrator|Administrator|Administrador|Администратор|ผู้ดูแลระบบ'],
+['Ouvrir ou réduire le menu','Open or collapse the menu|Menü öffnen oder einklappen|Abrir o contraer el menú|Открыть или свернуть меню|เปิดหรือย่อเมนู'],
+['Menu','Menu|Menü|Menú|Меню|เมนู'],
+['Classe','Class|Klasse|Clase|Класс|ชั้นเรียน'],
+['Tableau de bord','Dashboard|Dashboard|Panel|Панель|แดชบอร์ด'],
+['Élèves','Students|Schüler|Alumnos|Ученики|นักเรียน'],
+['Liste de classe','Class list|Klassenliste|Lista de clase|Список класса|รายชื่อนักเรียนในชั้น'],
+['Filles et garçons','Girls and boys|Mädchen und Jungen|Chicas y chicos|Девочки и мальчики|นักเรียนหญิงและชาย'],
+['Fiche élève','Student profile|Schülerakte|Ficha del alumno|Карточка ученика|ประวัตินักเรียน'],
+['Suivi','Tracking|Verlauf|Seguimiento|Учёт|การติดตาม'],
+['Présence','Attendance|Anwesenheit|Asistencia|Посещаемость|การเข้าเรียน'],
+['Absences','Absences|Fehlzeiten|Ausencias|Пропуски|การขาดเรียน'],
+['Retards','Late arrivals|Verspätungen|Retrasos|Опоздания|การมาสาย'],
+['Notes','Grades|Noten|Notas|Оценки|คะแนน'],
+['Bulletin','Report card|Zeugnis|Boletín|Табель|ใบรายงานผล'],
+['Rapport','Reports|Berichte|Informes|Отчёты|รายงาน'],
+['Importer depuis Excel','Import from Excel|Aus Excel importieren|Importar desde Excel|Импорт из Excel|นำเข้าจาก Excel'],
+['Exporter vers Excel','Export to Excel|Nach Excel exportieren|Exportar a Excel|Экспорт в Excel|ส่งออกไปยัง Excel'],
+['Imprimer','Print|Drucken|Imprimir|Печать|พิมพ์'],
+['Paramètres','Settings|Einstellungen|Ajustes|Настройки|การตั้งค่า'],
+['Mot de passe','Password|Passwort|Contraseña|Пароль|รหัสผ่าน'],
+['Modifier','Edit|Bearbeiten|Modificar|Изменить|แก้ไข'],
+['Réinitialiser','Reset|Zurücksetzen|Restablecer|Сбросить|รีเซ็ต'],
+['Langue','Language|Sprache|Idioma|Язык|ภาษา'],
+['Choisir la langue','Choose the language|Sprache wählen|Elegir el idioma|Выбрать язык|เลือกภาษา'],
+['Ajouter une classe','Add a class|Klasse hinzufügen|Añadir una clase|Добавить класс|เพิ่มชั้นเรียน'],
+['Modifier une classe','Edit a class|Klasse bearbeiten|Modificar una clase|Изменить класс|แก้ไขชั้นเรียน'],
+['Supprimer une classe','Delete a class|Klasse löschen|Eliminar una clase|Удалить класс|ลบชั้นเรียน'],
+['À propos','About|Info|Acerca de|О приложении|เกี่ยวกับ'],
+['Nom et icône','Name and icon|Name und Symbol|Nombre e icono|Название и значок|ชื่อและไอคอน'],
+['Notes individuelles','Individual grades|Einzelnoten|Notas individuales|Индивидуальные оценки|คะแนนรายบุคคล'],
+['Bulletin individuel','Individual report card|Einzelzeugnis|Boletín individual|Индивидуальный табель|ใบรายงานผลรายบุคคล'],
+['Modifier le mot de passe','Change the password|Passwort ändern|Cambiar la contraseña|Изменить пароль|เปลี่ยนรหัสผ่าน'],
+['Réinitialiser le mot de passe','Reset the password|Passwort zurücksetzen|Restablecer la contraseña|Сбросить пароль|รีเซ็ตรหัสผ่าน'],
+['Créez votre code d’accès','Create your access code|Erstellen Sie Ihren Zugangscode|Cree su código de acceso|Создайте код доступа|สร้างรหัสเข้าใช้งาน'],
+['Choisissez un code à 4 chiffres pour protéger le logiciel.','Choose a 4-digit code to protect the software.|Wählen Sie einen 4-stelligen Code zum Schutz der Software.|Elija un código de 4 dígitos para proteger el programa.|Выберите 4-значный код для защиты программы.|เลือกรหัส 4 หลักเพื่อปกป้องซอฟต์แวร์'],
+['Confirmez votre code','Confirm your code|Bestätigen Sie Ihren Code|Confirme su código|Подтвердите код|ยืนยันรหัสของคุณ'],
+['Saisissez le même code une seconde fois.','Enter the same code a second time.|Geben Sie denselben Code noch einmal ein.|Introduzca el mismo código otra vez.|Введите тот же код ещё раз.|กรอกรหัสเดิมอีกครั้ง'],
+['Accès sécurisé','Secure access|Gesicherter Zugang|Acceso seguro|Защищённый доступ|เข้าสู่ระบบอย่างปลอดภัย'],
+['Saisissez votre code à 4 chiffres.','Enter your 4-digit code.|Geben Sie Ihren 4-stelligen Code ein.|Introduzca su código de 4 dígitos.|Введите ваш 4-значный код.|กรอกรหัส 4 หลักของคุณ'],
+['Console','Console|Konsole|Consola|Консоль|คอนโซล'],
+['Code oublié ? Réinitialiser','Forgot your code? Reset|Code vergessen? Zurücksetzen|¿Olvidó el código? Restablecer|Забыли код? Сбросить|ลืมรหัส? รีเซ็ต'],
+['Chiffre {} sur 4','Digit {} of 4|Ziffer {} von 4|Dígito {} de 4|Цифра {} из 4|หลักที่ {} จาก 4'],
+['Chiffre {}','Digit {}|Ziffer {}|Dígito {}|Цифра {}|ตัวเลข {}'],
+['Vérification en cours…','Verifying…|Überprüfung läuft…|Verificando…|Проверка…|กำลังตรวจสอบ…'],
+['Accès autorisé','Access granted|Zugang gewährt|Acceso autorizado|Доступ разрешён|อนุญาตให้เข้าใช้งาน'],
+['Code invalide. Saisissez-le de nouveau.','Invalid code. Enter it again.|Ungültiger Code. Bitte erneut eingeben.|Código no válido. Introdúzcalo de nuevo.|Неверный код. Введите его снова.|รหัสไม่ถูกต้อง กรุณากรอกอีกครั้ง'],
+['Les codes sont différents. Recommencez.','The codes differ. Try again.|Die Codes unterscheiden sich. Erneut versuchen.|Los códigos son distintos. Reintente.|Коды не совпадают. Попробуйте снова.|รหัสไม่ตรงกัน ลองใหม่อีกครั้ง'],
+['cadran prêt','dial ready|Wählscheibe bereit|dial listo|циферблат готов|หน้าปัดพร้อม'],
+['session verrouillée','session locked|Sitzung gesperrt|sesión bloqueada|сеанс заблокирован|ล็อกเซสชันแล้ว'],
+['✓ code vérifié','✓ code verified|✓ Code geprüft|✓ código verificado|✓ код проверен|✓ ตรวจสอบรหัสแล้ว'],
+['✗ code invalide','✗ invalid code|✗ ungültiger Code|✗ código no válido|✗ неверный код|✗ รหัสไม่ถูกต้อง'],
+['code enregistré, confirmation demandée','code saved, confirmation requested|Code gespeichert, Bestätigung angefordert|código guardado, confirmación solicitada|код сохранён, нужно подтверждение|บันทึกรหัสแล้ว รอการยืนยัน'],
+['données et code supprimés','data and code deleted|Daten und Code gelöscht|datos y código eliminados|данные и код удалены|ลบข้อมูลและรหัสแล้ว'],
+['Élèves au total','Students in total|Schüler insgesamt|Alumnos en total|Всего учеников|นักเรียนทั้งหมด'],
+['Filles','Girls|Mädchen|Chicas|Девочки|นักเรียนหญิง'],
+['Garçons','Boys|Jungen|Chicos|Мальчики|นักเรียนชาย'],
+['Effectif {}','Enrolment {}|Anzahl {}|Efectivo {}|Состав {}|จำนวน {}'],
+['Effectif','Enrolment|Anzahl|Efectivo|Состав|จำนวน'],
+['Présents aujourd’hui','Present today|Heute anwesend|Presentes hoy|Присутствуют сегодня|มาเรียนวันนี้'],
+['Absents','Absent|Abwesend|Ausentes|Отсутствуют|ขาดเรียน'],
+['Moyenne {}','Average {}|Durchschnitt {}|Promedio {}|Среднее {}|ค่าเฉลี่ย {}'],
+['Moyenne','Average|Durchschnitt|Promedio|Среднее|ค่าเฉลี่ย'],
+['Charger des élèves d’exemple dans {}','Load sample students into {}|Beispielschüler in {} laden|Cargar alumnos de ejemplo en {}|Загрузить примеры учеников в {}|โหลดนักเรียนตัวอย่างใน {}'],
+['{} élèves, {} filles, {} garçons','{} students, {} girls, {} boys|{} Schüler, {} Mädchen, {} Jungen|{} alumnos, {} chicas, {} chicos|{} учеников, {} девочек, {} мальчиков|นักเรียน {} คน หญิง {} ชาย {}'],
+['Ajouter un élève','Add a student|Schüler hinzufügen|Añadir un alumno|Добавить ученика|เพิ่มนักเรียน'],
+['N°','No.|Nr.|N.º|№|ลำดับ'],
+['Nom et prénom','Full name|Vor- und Nachname|Nombre y apellidos|Фамилия и имя|ชื่อ-นามสกุล'],
+['Sexe','Sex|Geschlecht|Sexo|Пол|เพศ'],
+['Naissance','Birth date|Geburtsdatum|Nacimiento|Дата рождения|วันเกิด'],
+['Tuteur','Guardian|Erziehungsberechtigter|Tutor|Опекун|ผู้ปกครอง'],
+['Actions','Actions|Aktionen|Acciones|Действия|การดำเนินการ'],
+['Fille','Girl|Mädchen|Chica|Девочка|หญิง'],
+['Garçon','Boy|Junge|Chico|Мальчик|ชาย'],
+['Supprimer','Delete|Löschen|Eliminar|Удалить|ลบ'],
+['Enregistrer','Save|Speichern|Guardar|Сохранить|บันทึก'],
+['Annuler','Cancel|Abbrechen|Cancelar|Отмена|ยกเลิก'],
+['Aucun élève dans {}. Ajoutez-en depuis « Fiche élève » ou chargez des exemples depuis le tableau de bord.','No students in {}. Add some from “Student profile” or load samples from the dashboard.|Keine Schüler in {}. Fügen Sie welche über „Schülerakte“ hinzu oder laden Sie Beispiele im Dashboard.|No hay alumnos en {}. Añada desde «Ficha del alumno» o cargue ejemplos desde el panel.|В {} нет учеников. Добавьте их в «Карточке ученика» или загрузите примеры на панели.|ไม่มีนักเรียนใน {} เพิ่มจาก “ประวัตินักเรียน” หรือโหลดตัวอย่างจากแดชบอร์ด'],
+['La barre indique la part de filles dans chaque classe.','The bar shows the share of girls in each class.|Der Balken zeigt den Mädchenanteil jeder Klasse.|La barra indica la proporción de chicas en cada clase.|Полоса показывает долю девочек в каждом классе.|แถบแสดงสัดส่วนนักเรียนหญิงในแต่ละชั้น'],
+['Répartition','Distribution|Verteilung|Distribución|Распределение|การกระจาย'],
+['Total','Total|Gesamt|Total|Итого|รวม'],
+['Filles de {} ({})','Girls of {} ({})|Mädchen aus {} ({})|Chicas de {} ({})|Девочки {} ({})|นักเรียนหญิง {} ({})'],
+['Garçons de {} ({})','Boys of {} ({})|Jungen aus {} ({})|Chicos de {} ({})|Мальчики {} ({})|นักเรียนชาย {} ({})'],
+['Aucun élève.','No students.|Keine Schüler.|Ningún alumno.|Нет учеников.|ไม่มีนักเรียน'],
+['Nouvel élève','New student|Neuer Schüler|Nuevo alumno|Новый ученик|นักเรียนใหม่'],
+['Nom','Last name|Nachname|Apellido|Фамилия|นามสกุล'],
+['Prénom','First name|Vorname|Nombre|Имя|ชื่อ'],
+['Date de naissance','Date of birth|Geburtsdatum|Fecha de nacimiento|Дата рождения|วันเกิด'],
+['Téléphone','Phone|Telefon|Teléfono|Телефон|โทรศัพท์'],
+['Choisir une photo','Choose a photo|Foto wählen|Elegir una foto|Выбрать фото|เลือกรูปภาพ'],
+['Retirer la photo','Remove the photo|Foto entfernen|Quitar la foto|Удалить фото|ลบรูปภาพ'],
+['Photo de profil','Profile photo|Profilfoto|Foto de perfil|Фото профиля|รูปโปรไฟล์'],
+['Les modifications sont enregistrées automatiquement. Moyenne générale {}, {} absences, {} retards.','Changes are saved automatically. Overall average {}, {} absences, {} late arrivals.|Änderungen werden automatisch gespeichert. Gesamtdurchschnitt {}, {} Fehltage, {} Verspätungen.|Los cambios se guardan automáticamente. Media general {}, {} ausencias, {} retrasos.|Изменения сохраняются автоматически. Общий средний балл {}, пропусков: {}, опозданий: {}.|บันทึกการแก้ไขอัตโนมัติ ค่าเฉลี่ยรวม {} ขาด {} ครั้ง สาย {} ครั้ง'],
+['Tous présents','All present|Alle anwesend|Todos presentes|Все присутствуют|มาครบทุกคน'],
+['Élève','Student|Schüler|Alumno|Ученик|นักเรียน'],
+['Statut','Status|Status|Estado|Статус|สถานะ'],
+['Présent','Present|Anwesend|Presente|Присутствует|มาเรียน'],
+['Absent','Absent|Abwesend|Ausente|Отсутствует|ขาด'],
+['Retard','Late|Verspätet|Retraso|Опоздал|สาย'],
+['Date','Date|Datum|Fecha|Дата|วันที่'],
+['Dates','Dates|Daten|Fechas|Даты|วันที่'],
+['Matière','Subject|Fach|Asignatura|Предмет|วิชา'],
+['Trimestre {}','Term {}|Trimester {}|Trimestre {}|Четверть {}|ภาคเรียนที่ {}'],
+['Note','Grade|Note|Nota|Оценка|คะแนน'],
+['Action','Action|Aktion|Acción|Действие|การดำเนินการ'],
+['Note sur 20','Grade out of 20|Note von 20|Nota sobre 20|Оценка из 20|คะแนนเต็ม 20'],
+['Ajouter la note','Add the grade|Note hinzufügen|Añadir la nota|Добавить оценку|เพิ่มคะแนน'],
+['Aucune note pour cet élève.','No grades for this student.|Keine Noten für diesen Schüler.|Ninguna nota para este alumno.|У этого ученика нет оценок.|ไม่มีคะแนนของนักเรียนคนนี้'],
+['Mathématiques','Mathematics|Mathematik|Matemáticas|Математика|คณิตศาสตร์'],
+['Français','French|Französisch|Francés|Французский|ภาษาฝรั่งเศส'],
+['Anglais','English|Englisch|Inglés|Английский|ภาษาอังกฤษ'],
+['Histoire-Géo','History-Geography|Geschichte-Geografie|Historia-Geografía|История-География|ประวัติศาสตร์-ภูมิศาสตร์'],
+['SVT','Life sciences|Biologie|Ciencias naturales|Биология|ชีววิทยา'],
+['Physique-Chimie','Physics-Chemistry|Physik-Chemie|Física-Química|Физика-Химия|ฟิสิกส์-เคมี'],
+['EPS','Physical education|Sport|Educación física|Физкультура|พลศึกษา'],
+['Informatique','Computer science|Informatik|Informática|Информатика|คอมพิวเตอร์'],
+['Période','Period|Zeitraum|Período|Период|ช่วงเวลา'],
+['Année','Year|Jahr|Año|Год|ปี'],
+['Coefficient','Weight|Gewichtung|Coeficiente|Коэффициент|สัมประสิทธิ์'],
+['Moyenne sur 20','Average out of 20|Durchschnitt von 20|Media sobre 20|Среднее из 20|ค่าเฉลี่ยเต็ม 20'],
+['Moyenne générale','Overall average|Gesamtdurchschnitt|Media general|Общий средний балл|ค่าเฉลี่ยรวม'],
+['Rang','Rank|Rang|Puesto|Место|อันดับ'],
+['Appréciation : {}','Remarks: {}|Bewertung: {}|Valoración: {}|Оценка: {}|ความเห็น: {}'],
+['Excellent travail','Excellent work|Ausgezeichnete Arbeit|Excelente trabajo|Отличная работа|ผลงานยอดเยี่ยม'],
+['Très bon travail','Very good work|Sehr gute Arbeit|Muy buen trabajo|Очень хорошая работа|ผลงานดีมาก'],
+['Bon travail','Good work|Gute Arbeit|Buen trabajo|Хорошая работа|ผลงานดี'],
+['Résultats passables','Fair results|Ausreichende Ergebnisse|Resultados aceptables|Удовлетворительные результаты|ผลงานพอใช้'],
+['Résultats insuffisants','Insufficient results|Ungenügende Ergebnisse|Resultados insuficientes|Недостаточные результаты|ผลงานต้องปรับปรุง'],
+['{}, année','{}, year|{}, Jahr|{}, año|{}, год|{} ทั้งปี'],
+['{}, trimestre {}','{}, term {}|{}, Trimester {}|{}, trimestre {}|{}, четверть {}|{} ภาคเรียนที่ {}'],
+['Colonnes : Nom, Prénom, Sexe (F/M), Naissance, Tuteur, Téléphone, Classe. Élève existant : mis à jour, sinon ajouté. Classe vide ou inconnue : {}.','Columns: Last name, First name, Sex (F/M), Birth date, Guardian, Phone, Class. Existing student: updated, otherwise added. Empty or unknown class: {}.|Spalten: Nachname, Vorname, Geschlecht (F/M), Geburtsdatum, Erziehungsberechtigter, Telefon, Klasse. Vorhandener Schüler: aktualisiert, sonst hinzugefügt. Leere oder unbekannte Klasse: {}.|Columnas: Apellido, Nombre, Sexo (F/M), Nacimiento, Tutor, Teléfono, Clase. Alumno existente: se actualiza, si no se añade. Clase vacía o desconocida: {}.|Столбцы: Фамилия, Имя, Пол (F/M), Дата рождения, Опекун, Телефон, Класс. Существующий ученик обновляется, иначе добавляется. Пустой или неизвестный класс: {}.|คอลัมน์: นามสกุล ชื่อ เพศ (F/M) วันเกิด ผู้ปกครอง โทรศัพท์ ชั้นเรียน นักเรียนที่มีอยู่จะถูกอัปเดต ไม่เช่นนั้นเพิ่มใหม่ ชั้นเรียนว่างหรือไม่รู้จัก: {}'],
+['Choisir un fichier','Choose a file|Datei wählen|Elegir un archivo|Выбрать файл|เลือกไฟล์'],
+['Télécharger le modèle','Download the template|Vorlage herunterladen|Descargar la plantilla|Скачать шаблон|ดาวน์โหลดแม่แบบ'],
+['Le fichier contient trois feuilles pour toutes les classes : Élèves (avec la moyenne générale), Notes et Présences.','The file has three sheets covering all classes: Students (with the overall average), Grades and Attendance.|Die Datei enthält drei Blätter für alle Klassen: Schüler (mit Gesamtdurchschnitt), Noten und Anwesenheit.|El archivo tiene tres hojas con todas las clases: Alumnos (con la media general), Notas y Asistencia.|Файл содержит три листа по всем классам: Ученики (с общим средним баллом), Оценки и Посещаемость.|ไฟล์มีสามชีตครอบคลุมทุกชั้น: นักเรียน (พร้อมค่าเฉลี่ยรวม) คะแนน และการเข้าเรียน'],
+['Aucun élève à exporter.','No students to export.|Keine Schüler zum Exportieren.|No hay alumnos que exportar.|Нет учеников для экспорта.|ไม่มีนักเรียนให้ส่งออก'],
+['Lecture en cours…','Reading…|Wird gelesen…|Leyendo…|Чтение…|กำลังอ่าน…'],
+['{} élèves ajoutés, {} mis à jour, {} lignes ignorées.','{} students added, {} updated, {} rows skipped.|{} Schüler hinzugefügt, {} aktualisiert, {} Zeilen übersprungen.|{} alumnos añadidos, {} actualizados, {} filas omitidas.|Добавлено учеников: {}, обновлено: {}, пропущено строк: {}.|เพิ่ม {} คน อัปเดต {} คน ข้าม {} แถว'],
+['Fichier {}.xlsx créé.','File {}.xlsx created.|Datei {}.xlsx erstellt.|Archivo {}.xlsx creado.|Файл {}.xlsx создан.|สร้างไฟล์ {}.xlsx แล้ว'],
+['Lecteur Excel indisponible (connexion requise) : export CSV de la feuille « {} », ouvrable dans Excel.','Excel reader unavailable (connection required): CSV export of the “{}” sheet, openable in Excel.|Excel-Leser nicht verfügbar (Verbindung nötig): CSV-Export des Blatts „{}“, in Excel zu öffnen.|Lector de Excel no disponible (se requiere conexión): exportación CSV de la hoja «{}», abrible en Excel.|Модуль Excel недоступен (нужно подключение): экспорт листа «{}» в CSV, открывается в Excel.|ใช้ตัวอ่าน Excel ไม่ได้ (ต้องเชื่อมต่ออินเทอร์เน็ต): ส่งออกชีต “{}” เป็น CSV เปิดใน Excel ได้'],
+['Lecture impossible : fichier invalide, ou connexion nécessaire pour charger le lecteur Excel. Essayez un fichier CSV.','Cannot read: invalid file, or a connection is needed to load the Excel reader. Try a CSV file.|Lesen nicht möglich: ungültige Datei oder Verbindung zum Laden des Excel-Lesers nötig. Versuchen Sie eine CSV-Datei.|No se puede leer: archivo no válido o se necesita conexión para cargar el lector de Excel. Pruebe con un CSV.|Не удалось прочитать: неверный файл или нужно подключение для загрузки модуля Excel. Попробуйте CSV.|อ่านไม่ได้: ไฟล์ไม่ถูกต้อง หรือต้องเชื่อมต่ออินเทอร์เน็ตเพื่อโหลดตัวอ่าน Excel ลองใช้ไฟล์ CSV'],
+['Document','Document|Dokument|Documento|Документ|เอกสาร'],
+['Fiche de notes par matière','Grade sheet by subject|Notenliste nach Fach|Hoja de notas por asignatura|Ведомость оценок по предмету|ใบคะแนนรายวิชา'],
+['Champ','Field|Feld|Campo|Поле|ฟิลด์'],
+['Valeur','Value|Wert|Valor|Значение|ค่า'],
+['Fiche de notes : {}','Grade sheet: {}|Notenliste: {}|Hoja de notas: {}|Ведомость оценок: {}|ใบคะแนน: {}'],
+['{}, {}, coefficient {}','{}, {}, weight {}|{}, {}, Gewichtung {}|{}, {}, coeficiente {}|{}, {}, коэффициент {}|{} {} สัมประสิทธิ์ {}'],
+['Moyenne de la classe : {}','Class average: {}|Klassendurchschnitt: {}|Promedio de la clase: {}|Средний балл класса: {}|ค่าเฉลี่ยของชั้น: {}'],
+['Liste de la classe {}','Class list {}|Klassenliste {}|Lista de la clase {}|Список класса {}|รายชื่อชั้น {}'],
+['{} élèves, {} filles, {} garçons. Édité le {}','{} students, {} girls, {} boys. Printed on {}|{} Schüler, {} Mädchen, {} Jungen. Gedruckt am {}|{} alumnos, {} chicas, {} chicos. Editado el {}|{} учеников, {} девочек, {} мальчиков. Дата печати: {}|นักเรียน {} คน หญิง {} ชาย {} พิมพ์เมื่อ {}'],
+['Code actuel','Current code|Aktueller Code|Código actual|Текущий код|รหัสปัจจุบัน'],
+['Nouveau code','New code|Neuer Code|Código nuevo|Новый код|รหัสใหม่'],
+['Confirmer le nouveau code','Confirm the new code|Neuen Code bestätigen|Confirmar el código nuevo|Подтвердите новый код|ยืนยันรหัสใหม่'],
+['Après la modification, l’application vous demandera de vous reconnecter.','After the change, the application will ask you to sign in again.|Nach der Änderung müssen Sie sich erneut anmelden.|Tras el cambio, la aplicación le pedirá volver a conectarse.|После изменения приложение попросит войти заново.|หลังจากแก้ไข แอปจะขอให้คุณเข้าสู่ระบบใหม่'],
+['Le code actuel est incorrect.','The current code is incorrect.|Der aktuelle Code ist falsch.|El código actual es incorrecto.|Текущий код неверен.|รหัสปัจจุบันไม่ถูกต้อง'],
+['Le nouveau code doit contenir 4 chiffres, identiques dans les deux champs.','The new code must have 4 digits, identical in both fields.|Der neue Code muss 4 Ziffern haben, in beiden Feldern gleich.|El código nuevo debe tener 4 dígitos, iguales en ambos campos.|Новый код должен состоять из 4 цифр, одинаковых в обоих полях.|รหัสใหม่ต้องมี 4 หลักและตรงกันทั้งสองช่อง'],
+['Mot de passe modifié. Reconnectez-vous pour appliquer la modification.','Password changed. Sign in again to apply the change.|Passwort geändert. Bitte erneut anmelden, damit die Änderung wirksam wird.|Contraseña modificada. Vuelva a conectarse para aplicar el cambio.|Пароль изменён. Войдите снова, чтобы применить изменение.|เปลี่ยนรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่เพื่อให้มีผล'],
+['La réinitialisation supprime le code actuel. Vous devrez en créer un nouveau à la prochaine connexion. Vos données sont conservées.','Resetting deletes the current code. You will create a new one at the next sign-in. Your data is kept.|Beim Zurücksetzen wird der aktuelle Code gelöscht. Beim nächsten Anmelden erstellen Sie einen neuen. Ihre Daten bleiben erhalten.|Restablecer elimina el código actual. Creará uno nuevo en la próxima conexión. Sus datos se conservan.|Сброс удаляет текущий код. При следующем входе вы создадите новый. Данные сохраняются.|การรีเซ็ตจะลบรหัสปัจจุบัน คุณจะสร้างรหัสใหม่เมื่อเข้าสู่ระบบครั้งถัดไป ข้อมูลของคุณจะยังอยู่'],
+['Réinitialiser le mot de passe ? Vous devrez vous reconnecter.','Reset the password? You will have to sign in again.|Passwort zurücksetzen? Sie müssen sich erneut anmelden.|¿Restablecer la contraseña? Deberá volver a conectarse.|Сбросить пароль? Придётся войти заново.|รีเซ็ตรหัสผ่านหรือไม่ ต้องเข้าสู่ระบบใหม่'],
+['Mot de passe réinitialisé. Reconnectez-vous et créez un nouveau code.','Password reset. Sign in again and create a new code.|Passwort zurückgesetzt. Melden Sie sich erneut an und erstellen Sie einen neuen Code.|Contraseña restablecida. Vuelva a conectarse y cree un código nuevo.|Пароль сброшен. Войдите снова и создайте новый код.|รีเซ็ตรหัสผ่านแล้ว เข้าสู่ระบบใหม่และสร้างรหัสใหม่'],
+['Modification apportée et appliquée.','Change made and applied.|Änderung vorgenommen und angewendet.|Modificación realizada y aplicada.|Изменение внесено и применено.|ดำเนินการแก้ไขและนำไปใช้แล้ว'],
+['Nom de la classe','Class name|Klassenname|Nombre de la clase|Название класса|ชื่อชั้นเรียน'],
+['Niveau','Level|Stufe|Nivel|Уровень|ระดับ'],
+['Nouveau niveau (facultatif)','New level (optional)|Neue Stufe (optional)|Nuevo nivel (opcional)|Новый уровень (необязательно)|ระดับใหม่ (ไม่บังคับ)'],
+['Ajouter','Add|Hinzufügen|Añadir|Добавить|เพิ่ม'],
+['Ce nom de classe existe déjà.','This class name already exists.|Dieser Klassenname existiert bereits.|Este nombre de clase ya existe.|Такое название класса уже есть.|มีชื่อชั้นเรียนนี้อยู่แล้ว'],
+['Nouveau nom','New name|Neuer Name|Nombre nuevo|Новое название|ชื่อใหม่'],
+['Impossible : il faut au moins une classe.','Not possible: at least one class is required.|Nicht möglich: mindestens eine Klasse ist erforderlich.|Imposible: se necesita al menos una clase.|Невозможно: нужен хотя бы один класс.|ทำไม่ได้: ต้องมีอย่างน้อยหนึ่งชั้นเรียน'],
+['Supprimer la classe {} et ses {} élèves ?','Delete class {} and its {} students?|Klasse {} und ihre {} Schüler löschen?|¿Eliminar la clase {} y sus {} alumnos?|Удалить класс {} и его учеников ({})?|ลบชั้น {} และนักเรียน {} คน หรือไม่'],
+['Nom de l’application','Application name|Name der Anwendung|Nombre de la aplicación|Название приложения|ชื่อแอปพลิเคชัน'],
+['Icône de l’application','Application icon|App-Symbol|Icono de la aplicación|Значок приложения|ไอคอนแอปพลิเคชัน'],
+['Importer une image','Import an image|Bild importieren|Importar una imagen|Импортировать изображение|นำเข้ารูปภาพ'],
+['Appliquer','Apply|Anwenden|Aplicar|Применить|นำไปใช้'],
+['La réinitialisation efface le code et toutes les données (élèves, notes, présences). Continuer ?','Reset deletes the code and all data (students, grades, attendance). Continue?|Beim Zurücksetzen werden Code und alle Daten (Schüler, Noten, Anwesenheit) gelöscht. Fortfahren?|Restablecer elimina el código y todos los datos (alumnos, notas, asistencia). ¿Continuar?|Сброс удалит код и все данные (ученики, оценки, посещаемость). Продолжить?|การรีเซ็ตจะลบรหัสและข้อมูลทั้งหมด (นักเรียน คะแนน การเข้าเรียน) ดำเนินการต่อหรือไม่'],
+['Supprimer cet élève et toutes ses données ?','Delete this student and all their data?|Diesen Schüler und alle seine Daten löschen?|¿Eliminar a este alumno y todos sus datos?|Удалить этого ученика и все его данные?|ลบนักเรียนคนนี้และข้อมูลทั้งหมดหรือไม่'],
+['vers {}','c. {}|ca. {}|hacia {}|около {}|ประมาณ {}'],
+['Nom du père','Father’s name|Name des Vaters|Nombre del padre|Имя отца|ชื่อบิดา'],
+['Profession du père','Father’s occupation|Beruf des Vaters|Profesión del padre|Профессия отца|อาชีพบิดา'],
+['Contact du père','Father’s contact|Kontakt des Vaters|Contacto del padre|Контакт отца|ติดต่อบิดา'],
+['Nom de la mère','Mother’s name|Name der Mutter|Nombre de la madre|Имя матери|ชื่อมารดา'],
+['Profession de la mère','Mother’s occupation|Beruf der Mutter|Profesión de la madre|Профессия матери|อาชีพมารดา'],
+['Contact de la mère','Mother’s contact|Kontakt der Mutter|Contacto de la madre|Контакт матери|ติดต่อมารดา'],
+['Adresse','Address|Adresse|Dirección|Адрес|ที่อยู่'],
+['Lieu de naissance','Place of birth|Geburtsort|Lugar de nacimiento|Место рождения|สถานที่เกิด'],
+['Précision de la date de naissance','Birth date precision|Genauigkeit des Geburtsdatums|Precisión de la fecha de nacimiento|Точность даты рождения|ความแม่นยำของวันเกิด'],
+['Date exacte','Exact date|Genaues Datum|Fecha exacta|Точная дата|วันที่แน่นอน'],
+['Année seulement (vers…)','Year only (approximate)|Nur Jahr (ungefähr)|Solo el año (aproximado)|Только год (приблизительно)|ปีเท่านั้น (โดยประมาณ)'],
+['Ajouter une matière','Add a subject|Fach hinzufügen|Añadir una asignatura|Добавить предмет|เพิ่มวิชา'],
+['Nom de la matière','Subject name|Name des Fachs|Nombre de la asignatura|Название предмета|ชื่อวิชา'],
+['Cette matière existe déjà.','This subject already exists.|Dieses Fach existiert bereits.|Esta asignatura ya existe.|Такой предмет уже есть.|มีวิชานี้อยู่แล้ว'],
+['Définir le nom d’utilisateur','Set the username|Benutzernamen festlegen|Definir el nombre de usuario|Задать имя пользователя|ตั้งชื่อผู้ใช้'],
+['Nom d’utilisateur','Username|Benutzername|Nombre de usuario|Имя пользователя|ชื่อผู้ใช้'],
+['Nom d’utilisateur (laisser vide pour le supprimer)','Username (leave empty to remove it)|Benutzername (leer lassen zum Entfernen)|Nombre de usuario (déjelo vacío para quitarlo)|Имя пользователя (оставьте пустым, чтобы удалить)|ชื่อผู้ใช้ (เว้นว่างเพื่อลบ)'],
+['Nom d’utilisateur actuel : {}','Current username: {}|Aktueller Benutzername: {}|Nombre de usuario actual: {}|Текущее имя пользователя: {}|ชื่อผู้ใช้ปัจจุบัน: {}'],
+['Aucun nom d’utilisateur défini.','No username set.|Kein Benutzername festgelegt.|Ningún nombre de usuario definido.|Имя пользователя не задано.|ยังไม่ได้ตั้งชื่อผู้ใช้'],
+['Nom d’utilisateur défini. Reconnectez-vous pour appliquer la modification.','Username set. Sign in again to apply the change.|Benutzername festgelegt. Bitte erneut anmelden, damit die Änderung wirksam wird.|Nombre de usuario definido. Vuelva a conectarse para aplicar el cambio.|Имя пользователя задано. Войдите снова, чтобы применить изменение.|ตั้งชื่อผู้ใช้แล้ว กรุณาเข้าสู่ระบบใหม่เพื่อให้มีผล'],
+['Nom d’utilisateur supprimé. Reconnectez-vous pour appliquer la modification.','Username removed. Sign in again to apply the change.|Benutzername entfernt. Bitte erneut anmelden, damit die Änderung wirksam wird.|Nombre de usuario eliminado. Vuelva a conectarse para aplicar el cambio.|Имя пользователя удалено. Войдите снова, чтобы применить изменение.|ลบชื่อผู้ใช้แล้ว กรุณาเข้าสู่ระบบใหม่เพื่อให้มีผล'],
+['Identifiants invalides. Saisissez-les de nouveau.','Invalid credentials. Enter them again.|Ungültige Zugangsdaten. Bitte erneut eingeben.|Credenciales no válidas. Introdúzcalas de nuevo.|Неверные данные. Введите их снова.|ข้อมูลเข้าสู่ระบบไม่ถูกต้อง กรุณากรอกอีกครั้ง'],
+['Supprimer l’image de l’icône ?','Delete the icon image?|Bild des Symbols löschen?|¿Eliminar la imagen del icono?|Удалить изображение значка?|ลบรูปภาพของไอคอนหรือไม่'],
+['Modifier l’image','Change the image|Bild ändern|Cambiar la imagen|Изменить изображение|เปลี่ยนรูปภาพ'],
+['Supprimer l’image','Delete the image|Bild löschen|Eliminar la imagen|Удалить изображение|ลบรูปภาพ'],
+['Documents officiels','Official documents|Offizielle Dokumente|Documentos oficiales|Официальные документы|เอกสารทางการ'],
+['Carte d’identité scolaire','School ID card|Schülerausweis|Carné de identidad escolar|Школьное удостоверение|บัตรประจำตัวนักเรียน'],
+['Certificat de scolarité','Enrolment certificate|Schulbescheinigung|Certificado de escolaridad|Справка об обучении|หนังสือรับรองการเป็นนักเรียน'],
+['Carte élève','Student card|Schülerkarte|Tarjeta de alumno|Школьная карта|บัตรนักเรียน'],
+['Emploi du temps','Timetable|Stundenplan|Horario|Расписание|ตารางเรียน'],
+['Global','Overall|Gesamt|Global|Общее|ภาพรวม'],
+['Par niveau','By level|Nach Stufe|Por nivel|По уровню|ตามระดับ'],
+['Emploi du temps global','Global timetable|Gesamtstundenplan|Horario global|Общее расписание|ตารางเรียนรวม'],
+['Emploi du temps par niveau','Timetable by level|Stundenplan nach Stufe|Horario por nivel|Расписание по уровню|ตารางเรียนตามระดับ'],
+['Lundi','Monday|Montag|Lunes|Понедельник|วันจันทร์'],
+['Mardi','Tuesday|Dienstag|Martes|Вторник|วันอังคาร'],
+['Mercredi','Wednesday|Mittwoch|Miércoles|Среда|วันพุธ'],
+['Jeudi','Thursday|Donnerstag|Jueves|Четверг|วันพฤหัสบดี'],
+['Vendredi','Friday|Freitag|Viernes|Пятница|วันศุกร์'],
+['Horaires','Hours|Zeiten|Horarios|Время|เวลา'],
+['Récréation','Break|Pause|Recreo|Перемена|พักเบรก'],
+['Classe {}','Class {}|Klasse {}|Clase {}|Класс {}|ชั้น {}'],
+['Tous les niveaux','All levels|Alle Stufen|Todos los niveles|Все уровни|ทุกระดับ'],
+['Toutes les classes','All classes|Alle Klassen|Todas las clases|Все классы|ทุกชั้นเรียน'],
+['Trier par','Sort by|Sortieren nach|Ordenar por|Сортировка|เรียงตาม'],
+['Ordre des niveaux','Level order|Stufenreihenfolge|Orden por niveles|По порядку уровней|ตามลำดับระดับ'],
+['Ordre alphabétique','Alphabetical order|Alphabetische Reihenfolge|Orden alfabético|По алфавиту|ตามตัวอักษร'],
+['Le mercredi après-midi est libre.','Wednesday afternoon is free.|Mittwochnachmittag ist frei.|El miércoles por la tarde es libre.|В среду после обеда занятий нет.|บ่ายวันพุธว่าง'],
+['Choisissez une matière pour chaque créneau. Les modifications sont enregistrées automatiquement.','Choose a subject for each slot. Changes are saved automatically.|Wählen Sie für jeden Zeitraum ein Fach. Änderungen werden automatisch gespeichert.|Elija una asignatura para cada franja. Los cambios se guardan automáticamente.|Выберите предмет для каждого слота. Изменения сохраняются автоматически.|เลือกวิชาสำหรับแต่ละช่วงเวลา บันทึกการแก้ไขอัตโนมัติ'],
+['Cet élève','This student|Dieser Schüler|Este alumno|Этот ученик|นักเรียนคนนี้'],
+['Toute la classe','The whole class|Ganze Klasse|Toda la clase|Весь класс|ทั้งชั้นเรียน'],
+['Élèves concernés','Students concerned|Betroffene Schüler|Alumnos afectados|Выбранные ученики|นักเรียนที่เลือก'],
+['Nom de l’établissement','School name|Name der Schule|Nombre del centro|Название школы|ชื่อสถานศึกษา'],
+['Ville','City|Stadt|Ciudad|Город|เมือง'],
+['Numéro','Number|Nummer|Número|Номер|เลขที่'],
+['Année scolaire','School year|Schuljahr|Año escolar|Учебный год|ปีการศึกษา'],
+['Père','Father|Vater|Padre|Отец|บิดา'],
+['Mère','Mother|Mutter|Madre|Мать|มารดา'],
+['Je soussigné(e), chef d’établissement de {}, certifie que l’élève {}, né(e) le {} à {}, numéro {}, est régulièrement inscrit(e) en classe de {} pour l’année scolaire {}.','I, the undersigned, head of {}, certify that the student {}, born on {} in {}, number {}, is duly enrolled in class {} for the school year {}.|Ich, der/die Unterzeichnende, Leiter/in der Schule {}, bescheinige, dass der/die Schüler/in {}, geboren am {} in {}, Nummer {}, in der Klasse {} im Schuljahr {} ordnungsgemäß eingeschrieben ist.|Yo, el abajo firmante, director del centro {}, certifico que el alumno {}, nacido el {} en {}, número {}, está debidamente matriculado en la clase {} para el año escolar {}.|Я, нижеподписавшийся, директор школы {}, подтверждаю, что ученик {}, родившийся {} в {}, номер {}, зачислен в класс {} на {} учебный год.|ข้าพเจ้าผู้ลงนามด้านล่าง ผู้อำนวยการ {} ขอรับรองว่านักเรียน {} เกิดเมื่อ {} ที่ {} เลขที่ {} เป็นนักเรียนในชั้น {} ปีการศึกษา {} อย่างถูกต้อง'],
+['Ce certificat est délivré pour servir et valoir ce que de droit.','This certificate is issued to serve and be used as required by law.|Diese Bescheinigung wird zur Vorlage bei Bedarf ausgestellt.|Este certificado se expide para los fines que procedan.|Справка выдана для предъявления по месту требования.|หนังสือฉบับนี้ออกให้เพื่อใช้เป็นหลักฐานตามที่จำเป็น'],
+['Fait à {}, le {}','Done at {}, on {}|Ausgestellt in {}, am {}|Hecho en {}, a {}|Выдано в {} {}|ออกให้ที่ {} เมื่อ {}'],
+['Le chef d’établissement','The head of school|Der Schulleiter|El director del centro|Директор школы|ผู้อำนวยการสถานศึกษา'],
+['Trimestre','Term|Trimester|Trimestre|Четверть|ภาคเรียน'],
+['Accès au logiciel','Software access|Zugang zur Software|Acceso al programa|Доступ к программе|การเข้าใช้งานซอฟต์แวร์'],
+['Navigation principale','Main navigation|Hauptnavigation|Navegación principal|Главная навигация|เมนูนำทางหลัก'],
+['Enregistrement impossible : espace de stockage plein ou indisponible. Vos dernières modifications risquent d’être perdues.','Saving failed: storage is full or unavailable. Your latest changes may be lost.|Speichern fehlgeschlagen: Speicher voll oder nicht verfügbar. Ihre letzten Änderungen gehen möglicherweise verloren.|No se pudo guardar: almacenamiento lleno o no disponible. Es posible que se pierdan sus últimos cambios.|Не удалось сохранить: хранилище заполнено или недоступно. Последние изменения могут быть потеряны.|บันทึกไม่ได้: พื้นที่จัดเก็บเต็มหรือใช้งานไม่ได้ การแก้ไขล่าสุดอาจสูญหาย'],
+['Le mot de passe a été modifié dans une autre fenêtre. Reconnectez-vous.','The password was changed in another window. Sign in again.|Das Passwort wurde in einem anderen Fenster geändert. Bitte erneut anmelden.|La contraseña se cambió en otra ventana. Vuelva a conectarse.|Пароль был изменён в другом окне. Войдите снова.|มีการเปลี่ยนรหัสผ่านในหน้าต่างอื่น กรุณาเข้าสู่ระบบใหม่'],
+['Pas de cours le mercredi après-midi, sauf pour la 1ère S, la Terminale L et la Terminale S.','No classes on Wednesday afternoon, except for 1ère S, Terminale L and Terminale S.|Mittwochnachmittag kein Unterricht, außer für 1ère S, Terminale L und Terminale S.|No hay clases el miércoles por la tarde, salvo para 1ère S, Terminale L y Terminale S.|В среду после обеда занятий нет, кроме классов 1ère S, Terminale L и Terminale S.|ไม่มีเรียนบ่ายวันพุธ ยกเว้นชั้น 1ère S, Terminale L และ Terminale S'],
+['Modèles','Templates|Vorlagen|Plantillas|Шаблоны|แม่แบบ'],
+['Modèles de documents','Document templates|Dokumentvorlagen|Plantillas de documentos|Шаблоны документов|แม่แบบเอกสาร'],
+['Modèle','Template|Vorlage|Plantilla|Шаблон|แม่แบบ'],
+['Modèle par défaut','Default template|Standardvorlage|Plantilla predeterminada|Шаблон по умолчанию|แม่แบบเริ่มต้น'],
+['Par défaut','Default|Standard|Predeterminado|По умолчанию|ค่าเริ่มต้น'],
+['Personnalisé','Custom|Benutzerdefiniert|Personalizado|Пользовательский|กำหนดเอง'],
+['Importé','Imported|Importiert|Importado|Импортирован|นำเข้า'],
+['Utiliser','Use|Verwenden|Usar|Использовать|ใช้'],
+['Utilisé','In use|In Gebrauch|En uso|Используется|กำลังใช้'],
+['Dupliquer','Duplicate|Duplizieren|Duplicar|Дублировать|ทำสำเนา'],
+['Type','Type|Typ|Tipo|Тип|ประเภท'],
+['Nouveau modèle vierge','New blank template|Neue leere Vorlage|Nueva plantilla en blanco|Новый пустой шаблон|แม่แบบเปล่าใหม่'],
+['Importer un modèle','Import a template|Vorlage importieren|Importar una plantilla|Импортировать шаблон|นำเข้าแม่แบบ'],
+['Gérer les modèles','Manage templates|Vorlagen verwalten|Gestionar plantillas|Управление шаблонами|จัดการแม่แบบ'],
+['Nom du modèle','Template name|Name der Vorlage|Nombre de la plantilla|Название шаблона|ชื่อแม่แบบ'],
+['Contenu (HTML)','Content (HTML)|Inhalt (HTML)|Contenido (HTML)|Содержимое (HTML)|เนื้อหา (HTML)'],
+['Style (CSS, facultatif)','Style (CSS, optional)|Stil (CSS, optional)|Estilo (CSS, opcional)|Стиль (CSS, необязательно)|สไตล์ (CSS ไม่บังคับ)'],
+['Champs disponibles : {}','Available fields: {}|Verfügbare Felder: {}|Campos disponibles: {}|Доступные поля: {}|ช่องที่ใช้ได้: {}'],
+['Pour un champ à remplir avant l’impression, écrivez {{?Libellé}} dans le modèle.','For a field to fill in before printing, write {{?Label}} in the template.|Für ein vor dem Druck auszufüllendes Feld schreiben Sie {{?Bezeichnung}} in die Vorlage.|Para un campo que se rellena antes de imprimir, escriba {{?Etiqueta}} en la plantilla.|Для поля, заполняемого перед печатью, напишите {{?Название}} в шаблоне.|สำหรับช่องที่ต้องกรอกก่อนพิมพ์ ให้เขียน {{?ชื่อช่อง}} ในแม่แบบ'],
+['Informations à remplir','Information to fill in|Auszufüllende Angaben|Datos que completar|Данные для заполнения|ข้อมูลที่ต้องกรอก'],
+['Aperçu du document','Document preview|Dokumentvorschau|Vista previa del documento|Предпросмотр документа|ตัวอย่างเอกสาร'],
+['Copie de','Copy of|Kopie von|Copia de|Копия|สำเนาของ'],
+['Nouveau modèle','New template|Neue Vorlage|Nueva plantilla|Новый шаблон|แม่แบบใหม่'],
+['Fichier de modèle illisible.','Unreadable template file.|Vorlagendatei nicht lesbar.|Archivo de plantilla ilegible.|Файл шаблона нечитаем.|อ่านไฟล์แม่แบบไม่ได้'],
+['Supprimer ce modèle ?','Delete this template?|Diese Vorlage löschen?|¿Eliminar esta plantilla?|Удалить этот шаблон?|ลบแม่แบบนี้หรือไม่'],
+['Le modèle par défaut ne peut pas être modifié : dupliquez-le pour créer le vôtre.','The default template cannot be edited: duplicate it to create your own.|Die Standardvorlage kann nicht bearbeitet werden: duplizieren Sie sie, um eine eigene zu erstellen.|La plantilla predeterminada no se puede modificar: duplíquela para crear la suya.|Шаблон по умолчанию изменить нельзя: продублируйте его, чтобы создать свой.|แก้ไขแม่แบบเริ่มต้นไม่ได้ ให้ทำสำเนาเพื่อสร้างแม่แบบของคุณเอง'],
+['Déconnexion','Sign out|Abmelden|Cerrar sesión|Выйти|ออกจากระบบ'],
+['session fermée','session closed|Sitzung beendet|sesión cerrada|сеанс завершён|ปิดเซสชันแล้ว'],
+['Vous êtes déconnecté.','You have been signed out.|Sie wurden abgemeldet.|Ha cerrado sesión.|Вы вышли из системы.|คุณออกจากระบบแล้ว'],
+['Ajouter un niveau prédéfini','Add a preset level|Vordefinierte Stufe hinzufügen|Añadir un nivel predefinido|Добавить готовый уровень|เพิ่มระดับชั้นที่กำหนดไว้'],
+['Déjà ajouté','Already added|Bereits hinzugefügt|Ya añadido|Уже добавлено|เพิ่มแล้ว']
+].forEach(x=>K(x[0],x[1]));
+PAT.sort((a,b)=>b[2]-a[2]);
+const cache={};
+function tr(k){
+const li=LI[lang];
+const c=cache[lang]||(cache[lang]={});
+if(k in c)return c[k];
+let res=k;
+const e=D[k];
+if(e)res=e[li]||k;
+else{
+for(const p of PAT){
+const r=k.match(p[0]);
+if(r){
+let i=0;
+res=p[1][li].replace(/\{\}/g,()=>tr(r[++i]));
+break;
+}
+}
+}
+c[k]=res;
+return res;
+}
+function tx(s){
+if(!Object.prototype.hasOwnProperty.call(LI,lang))return s;
+const m=s.match(/^(\s*)([\s\S]*?)(\s*)$/);
+return m[2]?m[1]+tr(m[2])+m[3]:s;
+}
+function trAll(){
+const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)||n.parentNode.closest('[data-nt]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+const list=[];
+let n=w.nextNode();
+while(n){list.push(n);n=w.nextNode()}
+list.forEach(t=>{
+if(t.nodeValue!==t._t)t._o=t.nodeValue;
+const r=tx(t._o);
+t._t=r;
+if(t.nodeValue!==r)t.nodeValue=r;
+});
+document.querySelectorAll('[title],[aria-label],[placeholder],[alt]').forEach(el=>{
+if(el.closest('[data-nt]'))return;
+['title','aria-label','placeholder','alt'].forEach(a=>{
+if(!el.hasAttribute(a))return;
+const m=el._a||(el._a={});
+const cur=el.getAttribute(a);
+if(!m[a]||m[a][1]!==cur)m[a]=[cur,cur];
+const r=tx(m[a][0]);
+m[a][1]=r;
+if(cur!==r)el.setAttribute(a,r);
+});
+});
+}
+function iconHTML(){
+const ic=S.icon||'📚';
+return ic.startsWith('data:image/')?'<img class="bi" src="'+esc(ic)+'" alt="">':'<span class="bi" data-nt>'+esc(ic)+'</span>';
+}
+function applyBrand(){
+const n=S.name||'Suivi de classe';
+$('bname').textContent=n;
+$('bi').innerHTML=iconHTML();
+$('bnL').innerHTML=iconHTML()+'<span id="bnT"></span>';
+$('bnT').textContent=n;
+document.title=S.name||tx('Suivi de classe');
+$('uname').textContent=S.user||'Administrateur';
+$('uav').textContent=S.user?S.user.slice(0,2).toUpperCase():'AD';
+const ic=S.icon||'📚';
+$('fav').href=ic.startsWith('data:image/')?ic:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">'+ic+'</text></svg>');
+}
+function cleanName(s){return String(s||'').replace(/[<>&"'`]/g,'').trim()}
+function setClasses(){
+S.levels=LEVELS;
+ALL=LEVELS.flatMap(l=>l.c);
+if(!ALL.includes(UI.cls))UI.cls=ALL[0];
+fillCls();
+save();
+}
+async function setUser(d){
+if(await hash(d.cur)!==stored){UI.msg='Le code actuel est incorrect.';render();return}
+const u=cleanName(d.user);
+if(u)S.user=u;
+else delete S.user;
+save();
+applyBrand();
+lockApp(u?'Nom d’utilisateur défini. Reconnectez-vous pour appliquer la modification.':'Nom d’utilisateur supprimé. Reconnectez-vous pour appliquer la modification.');
+}
+async function changePwd(d){
+if(await hash(d.cur)!==stored){UI.msg='Le code actuel est incorrect.';render();return}
+if(!/^\d{4}$/.test(d.n1)||d.n1!==d.n2){UI.msg='Le nouveau code doit contenir 4 chiffres, identiques dans les deux champs.';render();return}
+stored=await hash(d.n1);
+lsSet(CK,stored);
+lockApp('Mot de passe modifié. Reconnectez-vous pour appliquer la modification.');
+}
+function defLevels(){return [{n:'5ème',c:mk('5ème ',3)},{n:'4ème',c:mk('4ème ',3)},{n:'2nde',c:mk('2nde ',4)},{n:'1ère L',c:mk('1ère L',2)},{n:'1ère S',c:mk('1ère S',2)}]}
+function defSubj(){return {'Mathématiques':4,'Français':4,'Anglais':3,'Histoire-Géo':3,'SVT':2,'Physique-Chimie':3,'EPS':1,'Informatique':2}}
+function reloadState(raw){
+let n=null;
+try{n=JSON.parse(raw)}catch(x){n=null}
+S=n||{students:[],notes:[],att:{}};
+migrateTT();
+lang=S.lang||'fr';
+LEVELS=(S.levels&&S.levels.length)?S.levels:defLevels();
+ALL=LEVELS.flatMap(l=>l.c);
+Object.keys(SUBJ).forEach(k=>{delete SUBJ[k]});
+Object.assign(SUBJ,(S.subjects&&Object.keys(S.subjects).length)?S.subjects:defSubj());
+S.subjects=SUBJ;
+if(!ALL.includes(UI.cls))UI.cls=ALL[0];
+document.documentElement.lang=lang;
+fillCls();
+applyBrand();
+setMode(mode);
+if(body.dataset.stage==='app')render();
+trAll();
+}
+migrateTT();
+const app=$('app');
+setMode(mode);
+turnTo(0);
+paint();
+log('','cadran prêt');
+$('luser').addEventListener('keydown',e=>{
+if(e.key==='Enter'){e.preventDefault();$('luser').blur()}
+});
+document.documentElement.lang=lang;
+applyBrand();
+trAll();
+const cfg={childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt']};
+const mo=new MutationObserver(()=>{
+mo.disconnect();
+trAll();
+mo.observe(document.body,cfg);
+});
+mo.observe(document.body,cfg);
+window.addEventListener('storage',e=>{
+if(e.key===null){stored=null;reloadState(null);return}
+if(e.key===KEY)reloadState(e.newValue);
+if(e.key===CK){
+stored=e.newValue;
+if(body.dataset.stage==='app')lockApp('Le mot de passe a été modifié dans une autre fenêtre. Reconnectez-vous.');
+else if(mode!=='confirm')setMode(stored?'verify':'create');
+}
+});
 </script>
 </body>
 </html>
