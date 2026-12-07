@@ -139,6 +139,8 @@ h2{font-size:18px;font-weight:650;margin:8px 0 10px}
 .tt tr.pm th,.tt tr.pm td{border-top:2px solid var(--line)}
 .pbk{break-inside:avoid}
 @media print{.pbk{break-after:page}}
+#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important}}
 label.btn{cursor:pointer}
 @keyframes blink{50%{opacity:.25}}
 @keyframes shake{20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
@@ -203,6 +205,20 @@ main{opacity:1;overflow:visible;padding:0}
 <div class="saveerr noprint" id="saveerr" role="alert" hidden>Enregistrement impossible : espace de stockage plein ou indisponible. Vos dernières modifications risquent d’être perdues.</div>
 <script>
 const $=id=>document.getElementById(id);
+function printHtmlFragment(fragmentHtml,extraCss){
+let area=$('printArea');
+if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area)}
+let style=$('printAreaStyle');
+if(!style){style=document.createElement('style');style.id='printAreaStyle';document.head.appendChild(style)}
+style.textContent='@media print{'+(extraCss||'')+'}';
+area.innerHTML=fragmentHtml;
+window.print();
+}
+function printDocument(html){
+const parsed=new DOMParser().parseFromString(html,'text/html');
+const css=Array.from(parsed.querySelectorAll('style')).map(st=>st.textContent).join('\n');
+printHtmlFragment(parsed.body.innerHTML,css);
+}
 const CK='suivi.code';
 const KEY='suivi.v1';
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
@@ -887,7 +903,7 @@ if(!b)return;
 const a=b.dataset.act,id=b.dataset.id,v=b.dataset.v;
 if(a==='open'){const s=S.students.find(x=>x.id===id);UI.cls=s.cl;UI.sel=id;UI.isNew=false;go('fiche');return}
 if(a==='new'){UI.isNew=true;go('fiche');return}
-if(a==='print'){window.print();return}
+if(a==='print'){printHtmlFragment($('view').innerHTML,'');return}
 if(a==='addsubj'){UI.addSubj=true;UI.msg='';render();return}
 if(a==='cancelsubj'){UI.addSubj=false;render();return}
 if(a==='preset'){
@@ -933,8 +949,8 @@ lockApp('Mot de passe réinitialisé. Reconnectez-vous et créez un nouveau code
 return;
 }
 if(a==='printdoc'){
-const fr=document.getElementById('docframe');
-if(fr&&fr.contentWindow){fr.contentWindow.focus();fr.contentWindow.print()}
+const fr=$('docframe');
+if(fr)printDocument(fr.getAttribute('srcdoc')||'');
 return;
 }
 if(a==='tplmgr'){UI.tdoc=id;go('tpl');return}
