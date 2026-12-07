@@ -6,7 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-$dotNetUrl = 'https://go.microsoft.com/fwlink/?LinkId=2085155'
+$dotNetUrl = 'https://download.visualstudio.microsoft.com/download/pr/7afca223-55d2-470a-8edc-6a1739ae3252/abd170b4b0ec15ad0222a809b761a036/ndp48-x86-x64-allos-enu.exe'
+$dotNetExpectedBytes = 72721568
+$dotNetExpectedMd5 = '4e7a8586d06ce1f8cebac0d4bc379e16'
 $vcRedistUrl = "https://aka.ms/vs/16/release/vc_redist.${Arch}.exe"
 $webView2Url = "https://github.com/westinyang/WebView2RuntimeArchive/releases/download/109.0.1518.78/Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.${Arch}.cab"
 
@@ -25,10 +27,16 @@ function Assert-MinimumSize {
     }
 }
 
-Write-Host 'Téléchargement de .NET Framework 4.8...'
+Write-Host 'Téléchargement de .NET Framework 4.8 (hors ligne)...'
 $dotNetPath = Join-Path $OutDir 'dotnet48.exe'
 Invoke-WebRequest -Uri $dotNetUrl -OutFile $dotNetPath
-Assert-MinimumSize $dotNetPath 50MB
+if ((Get-Item $dotNetPath).Length -ne $dotNetExpectedBytes) {
+    throw "Taille inattendue pour .NET 4.8 : $((Get-Item $dotNetPath).Length) octets."
+}
+$actualMd5 = (Get-FileHash -Path $dotNetPath -Algorithm MD5).Hash.ToLower()
+if ($actualMd5 -ne $dotNetExpectedMd5) {
+    throw "Empreinte MD5 inattendue pour .NET 4.8 : $actualMd5"
+}
 Assert-MicrosoftSigned $dotNetPath
 
 Write-Host "Téléchargement de Visual C++ ($Arch)..."
