@@ -252,10 +252,55 @@ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6
 };
 const svg=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[n]+'</svg>';
 const mk=(p,n)=>Array.from({length:n},(_,i)=>p+(i+1));
-let LEVELS=migratePrimaryLevels((S.levels&&S.levels.length)?S.levels:defLevels());
+let LEVELS=migrateLevels((S.levels&&S.levels.length)?S.levels:defLevels());
 let ALL=LEVELS.flatMap(l=>l.c);
 const COL=['#ffc247','#2de2b7','#ff5fb0','#82aaff','#c792ea'];
-const SUBJ=(S.subjects&&Object.keys(S.subjects).length)?S.subjects:{'Mathématiques':4,'Français':4,'Anglais':3,'Histoire-Géo':3,'SVT':2,'Physique-Chimie':3,'EPS':1,'Informatique':2};
+function cycleOf(cl){const lv=LEVELS.find(l=>l.c.includes(cl));return (lv&&lv.cy)||'Primaire'}
+function subjectsOfCycle(cy){if(!S.cySubj)S.cySubj={};if(!S.cySubj[cy])S.cySubj[cy]=defSubj();return S.cySubj[cy]}
+function subjectsFor(cl){return subjectsOfCycle(cycleOf(cl))}
+function clOf(id){const st=S.students.find(x=>x.id===id);return st?st.cl:''}
+function selCl(){const st=S.students.find(x=>x.id===UI.sel);return st?st.cl:UI.cls}
+function nextParallelName(lv){
+if(lv.pm==='let'){const letters='abcdefghijklmnopqrstuvwxyz';for(let i=0;i<letters.length;i++){const n=lv.pre+letters[i];if(!ALL.includes(n))return n}return null}
+if(lv.pm==='num'){const sep=/\s$/.test(lv.pre)?'':' ';for(let k=1;k<=9;k++){const n=lv.pre+sep+k;if(!ALL.includes(n))return n}return null}
+return null;
+}
+function addParallel(i){
+const lv=LEVELS[i];if(!lv)return;
+if(lv.pm==='none'){UI.msg='Ce niveau est sans classe parallèle. Choisissez « a → z » ou « 1 → 9 » pour en ajouter.';render();return}
+const name=nextParallelName(lv);
+if(!name){UI.msg='Toutes les classes de la plage sont déjà créées pour ce niveau.';render();return}
+lv.c.push(name);setClasses();save();UI.msg=OK;render();
+}
+function setLevelMode(i,mode){
+const lv=LEVELS[i];if(!lv)return;
+if(mode==='none'){
+ if(lv.c.length>1){UI.msg='Supprimez d’abord les classes parallèles de ce niveau pour le passer sans classe parallèle.';return}
+ lv.pre=lv.c[0]||lv.n;
+}
+lv.pm=mode;setClasses();save();UI.msg=OK;
+}
+function addCycleSubject(cy,name,coef){
+const sn=cleanName(name),sc=Number(coef);
+if(!sn||!(sc>0))return;
+const sub=subjectsOfCycle(cy);
+if(Object.keys(sub).some(m=>NK(m)===NK(sn))){UI.msg='Cette matière existe déjà dans ce cycle.';render();return}
+sub[sn]=sc;save();UI.msg=OK;render();
+}
+function cycleView(i){
+const cy=['Préscolaire','Primaire','Collège','Lycée'][i];
+const rows=LEVELS.map((l,k)=>[l,k]).filter(p=>p[0].cy===cy).map(p=>{
+ const l=p[0],k=p[1];
+ const sel='<select data-bind="pm" data-lv="'+k+'" aria-label="Classes parallèles">'+[['none','Sans classe parallèle'],['let','a → z'],['num','1 → 9']].map(o=>'<option value="'+o[0]+'"'+(o[0]===l.pm?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
+ return [esc(l.n),l.c.map(c=>esc(c)).join(', '),sel,'<button class="btn" data-act="addpar" data-lv="'+k+'"'+(l.pm==='none'?' disabled':'')+'>Ajouter une classe parallèle</button>'];
+});
+const sub=subjectsOfCycle(cy);
+return '<p class="lead">Les matières et les classes parallèles de ce cycle s’appliquent automatiquement à toutes ses classes.</p>'
++T(['Niveau','Classes','Classes parallèles','Action'],rows)
++'<h2>Matières du cycle</h2>'
++T(['Matière','Coefficient'],Object.keys(sub).map(m=>[esc(m),sub[m]]))
++'<form data-form="cysubj" data-cy="'+esc(cy)+'" class="fg"><label>Nouvelle matière<input name="sname" required></label><label>Coefficient<input name="scoef" type="number" min="1" value="1" required></label><button class="btn pri" type="submit">Ajouter la matière</button></form>';
+}
 const items=[
 {id:'dash',label:'Tableau de bord',icon:'home'},
 {id:'eleves',label:'Élèves',icon:'users',children:[{id:'liste',label:'Liste de classe'},{id:'gf',label:'Filles et garçons'}]},
@@ -266,9 +311,10 @@ const items=[
 {id:'rapport',label:'Rapport',icon:'sheet',children:[{id:'imp',label:'Importer depuis Excel'},{id:'exp',label:'Exporter vers Excel'},{id:'imprimer',label:'Imprimer'}]},
 {id:'docs',label:'Documents officiels',icon:'shield',children:[{id:'idcard',label:'Carte d’identité scolaire'},{id:'cert',label:'Certificat de scolarité'},{id:'stucard',label:'Carte élève'},{id:'tpl',label:'Modèles'}]},
 {id:'edt',label:'Emploi du temps',icon:'clock',children:[{id:'ttg',label:'Global'},{id:'ttl',label:'Par niveau'}]},
+{id:'cycles',label:'Cycle scolaire',icon:'doc',children:[{id:'cy0',label:'Préscolaire'},{id:'cy1',label:'Primaire'},{id:'cy2',label:'Collège'},{id:'cy3',label:'Lycée'}]},
 {id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
 ];
-const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents'};
+const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const UI={cls:ALL[0],view:'dash',sel:'',edit:'',isNew:false,date:today(),tri:'1',ph:'',msg:'',ptype:'liste',subj:'Mathématiques',nsub:'',addSubj:false,pall:false,tdoc:'idcard',tedit:'',fl:'',fc:'',fs:'level',dscope:'one'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -279,8 +325,8 @@ const cs=()=>S.students.filter(s=>s.cl===UI.cls).sort((a,b)=>(a.nom+a.pre).local
 const nm=s=>esc(s.nom.toUpperCase()+' '+s.pre);
 const cnt=(l,x)=>l.filter(s=>s.sx===x).length;
 const dates=(id,c)=>Object.keys(S.att).filter(k=>S.att[k]===c&&k.endsWith('|'+id)).map(k=>k.split('|')[0]).sort();
-const subjAvg=(id,t)=>Object.keys(SUBJ).map(m=>{const v=S.notes.filter(n=>n.e===id&&n.m===m&&(t==='0'||n.t===t)).map(n=>n.v);return[m,mean(v)]}).filter(r=>r[1]!==null);
-const gen=(id,t)=>{const r=subjAvg(id,t);const w=r.reduce((a,x)=>a+SUBJ[x[0]],0);return w?r.reduce((a,x)=>a+x[1]*SUBJ[x[0]],0)/w:null};
+const subjAvg=(id,t)=>Object.keys(subjectsFor(clOf(id))).map(m=>{const v=S.notes.filter(n=>n.e===id&&n.m===m&&(t==='0'||n.t===t)).map(n=>n.v);return[m,mean(v)]}).filter(r=>r[1]!==null);
+const gen=(id,t)=>{const sub=subjectsFor(clOf(id));const r=subjAvg(id,t);const w=r.reduce((a,x)=>a+sub[x[0]],0);return w?r.reduce((a,x)=>a+x[1]*sub[x[0]],0)/w:null};
 const classAvg=l=>mean(l.map(s=>gen(s.id,'0')).filter(v=>v!==null));
 const apprec=g=>g===null?'—':g>=16?'Excellent travail':g>=14?'Très bon travail':g>=12?'Bon travail':g>=10?'Résultats passables':'Résultats insuffisants';
 const T=(h,r)=>'<div class="tw"><table class="tbl"><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+r.map(x=>'<tr>'+x.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
@@ -573,7 +619,7 @@ const cell=(d,s)=>{
 if(d===2&&s>=4&&!wed)return '<td class="free">—</td>';
 const v=g[d+'|'+s]||'';
 if(!edit)return '<td>'+esc(v)+'</td>';
-return '<td><select data-bind="tt" data-cl="'+esc(cl)+'" data-k="'+d+'|'+s+'" aria-label="Matière"><option value="">—</option>'+Object.keys(SUBJ).map(m=>'<option value="'+m+'"'+(m===v?' selected':'')+'>'+m+'</option>').join('')+'</select></td>';
+return '<td><select data-bind="tt" data-cl="'+esc(cl)+'" data-k="'+d+'|'+s+'" aria-label="Matière"><option value="">—</option>'+Object.keys(subjectsFor(cl)).map(m=>'<option value="'+m+'"'+(m===v?' selected':'')+'>'+m+'</option>').join('')+'</select></td>';
 };
 const row=s=>'<tr'+(s===4?' class="pm"':'')+'><th>'+SLOTS[s]+'</th>'+DAYS.map((_,d)=>cell(d,s)).join('')+'</tr>';
 return '<div class="tw"><table class="tbl tt"><thead><tr><th>Horaires</th>'+DAYS.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+row(0)+row(1)+'<tr class="rec"><th>9h30 – 9h45</th><td colspan="5">Récréation</td></tr>'+row(2)+row(3)+row(4)+row(5)+row(6)+row(7)+row(8)+'</tbody></table></div>';
@@ -627,7 +673,7 @@ const ctx=Object.assign(baseCtx(),{nom:esc(s.nom.toUpperCase()),prenom:esc(s.pre
 if(doc==='bulletin'){
 const rk=byCls(s.cl).map(x=>gen(x.id,t)).filter(v=>v!==null).sort((a,b)=>b-a);
 ctx.periode=t==='0'?'année':'trimestre '+t;
-ctx.tableau=T(['Matière','Coefficient','Moyenne sur 20'],subjAvg(s.id,t).map(r=>[r[0],SUBJ[r[0]],f(r[1])]));
+ctx.tableau=T(['Matière','Coefficient','Moyenne sur 20'],subjAvg(s.id,t).map(r=>[r[0],subjectsFor(s.cl)[r[0]],f(r[1])]));
 ctx.rang=g===null?'—':(rk.indexOf(g)+1)+' / '+rk.length;
 ctx.appreciation=apprec(g);
 }
@@ -643,7 +689,7 @@ const rows=l.map(x=>[x,S.notes.filter(n=>n.e===x.id&&n.m===sub&&(pt==='0'||n.t==
 const ms=rows.map(r=>mean(r[1]));
 ctx.matiere=esc(sub);
 ctx.periode=PERIODS.find(x=>x[0]===pt)[1];
-ctx.coefficient=SUBJ[sub];
+ctx.coefficient=subjectsFor(UI.cls)[sub];
 ctx.moyenneclasse=f(mean(ms.filter(v=>v!==null)));
 ctx.tableau=T(['N°','Nom et prénom','Notes','Moyenne'],rows.map((r,i)=>[i+1,nm(r[0]),r[1].map(v=>f(v)).join(' ; ')||'—',f(ms[i])]));
 }
@@ -700,7 +746,7 @@ c+='<select data-bind="dscope" aria-label="Élèves concernés">'+opt('one','Cet
 if(UI.dscope==='one')c+=stuSel();
 }
 if(doc==='bulletin'||doc==='notes')c+=perSel();
-if(doc==='notes')c+='<select data-bind="subj" aria-label="Matière">'+Object.keys(SUBJ).map(m=>opt(m,m,UI.subj)).join('')+'</select>';
+if(doc==='notes')c+='<select data-bind="subj" aria-label="Matière">'+Object.keys(subjectsFor(UI.cls)).map(m=>opt(m,m,UI.subj)).join('')+'</select>';
 if(doc==='edt')c+='<select data-bind="pclass" aria-label="Classe">'+opt('__all','Toutes les classes',UI.pall?'__all':'')+ALL.map(x=>opt(x,x,UI.pall?'':UI.cls)).join('')+'</select>';
 c+='<button class="btn pri" data-act="printdoc">Imprimer</button><button class="btn" data-act="tplmgr" data-id="'+doc+'">Gérer les modèles</button>';
 const labels=manualLabels(t.html),man=(S.tvals&&S.tvals[t.id])||{};
@@ -754,7 +800,7 @@ return '<div class="tools noprint"><select data-bind="ptype" aria-label="Documen
 },
 idcard(){return docUI('idcard')},
 cert(){return docUI('cert')},
-stucard(){return docUI('stucard')},
+stucard(){return docUI('stucard')},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
 tpl(){
 const doc=UI.tdoc,tl=tplList(doc),act=activeTpl(doc),cfg=DOCS[doc];
 const ed=UI.tedit?tl.find(x=>x.id===UI.tedit&&!x.def):null;
@@ -763,7 +809,7 @@ const b=(a,id,label,cls)=>'<button class="btn'+(cls?' '+cls:'')+'" data-act="'+a
 const rows=tl.map(x=>[esc(x.name),kinds[x.kind]||'Personnalisé',(x.id===act.id?'<span>Utilisé</span>':b('tplUse',x.id,'Utiliser'))+b('tpldup',x.id,'Dupliquer')+(x.def?'':b('tpledit',x.id,'Modifier')+b('tpldel',x.id,'Supprimer','dng'))]);
 const dsel='<select data-bind="tdoc" aria-label="Document">'+Object.keys(DOCLBL).map(k=>'<option value="'+k+'"'+(k===doc?' selected':'')+'>'+DOCLBL[k]+'</option>').join('')+'</select>';
 const edh=ed?'<form data-form="tplsave" class="fg"><label>Nom du modèle<input name="name" value="'+esc(ed.name)+'" required></label><label class="wide">Contenu (HTML)<textarea name="html" rows="12" class="tplta">'+esc(ed.html)+'</textarea></label><label class="wide">Style (CSS, facultatif)<textarea name="css" rows="6" class="tplta">'+esc(ed.css||'')+'</textarea></label><div class="tools"><button class="btn pri">Enregistrer</button><button type="button" class="btn" data-act="tplcancel">Annuler</button></div></form>':'';
-return '<div class="tools">'+dsel+'<button class="btn pri" data-act="tplnew">Nouveau modèle vierge</button><label class="btn">Importer un modèle<input type="file" accept=".html,.htm,.txt" data-bind="tplimport" hidden></label></div><p class="lead">Le modèle par défaut ne peut pas être modifié : dupliquez-le pour créer le vôtre.</p>'+T(['Modèle','Type','Actions'],rows)+edh+'<p class="lead">Champs disponibles : '+cfg.ph+'</p><p class="lead">Pour un champ à remplir avant l’impression, écrivez {{?Libellé}} dans le modèle.</p><p class="lead" role="status">'+esc(UI.msg)+'</p><h2>Aperçu du document</h2><iframe class="docframe" title="Aperçu du document" sandbox="allow-same-origin" srcdoc="'+esc(buildDoc(doc,ed||act))+'"></iframe>';
+return '<div class="tools">'+dsel+'<label class="btn">Importer un modèle<input type="file" accept=".html,.htm,.txt" data-bind="tplimport" hidden></label></div><p class="lead">Le modèle par défaut ne peut pas être modifié : dupliquez-le pour créer le vôtre.</p>'+T(['Modèle','Type','Actions'],rows)+edh+'<p class="lead">Champs disponibles : '+cfg.ph+'</p><p class="lead">Pour un champ à remplir avant l’impression, écrivez {{?Libellé}} dans le modèle.</p><p class="lead" role="status">'+esc(UI.msg)+'</p><h2>Aperçu du document</h2><iframe class="docframe" title="Aperçu du document" sandbox="allow-same-origin" srcdoc="'+esc(buildDoc(doc,ed||act))+'"></iframe>';
 },
 ttg(){
 return '<div class="tools noprint"><button class="btn pri" data-act="print">Imprimer</button></div><p class="lead">Pas de cours le mercredi après-midi, sauf pour la 1ère S, la Terminale L et la Terminale S.</p>'+LEVELS.map(l=>l.c.map(c=>'<h2>Classe '+esc(c)+'</h2>'+ttTable(c,false)).join('')).join('');
@@ -810,7 +856,7 @@ retards(){return trk('R')},
 notes(){
 if(!cs().length)return empty();
 const n=S.notes.map((x,i)=>[x,i]).filter(p=>p[0].e===UI.sel);
-return '<div class="tools">'+stuSel()+'</div><form data-form="note" class="tools"><select name="m" aria-label="Matière">'+Object.keys(SUBJ).map(m=>'<option value="'+m+'"'+(m===UI.nsub?' selected':'')+'>'+m+'</option>').join('')+'</select><select name="t" aria-label="Trimestre"><option value="1">Trimestre 1</option><option value="2">Trimestre 2</option><option value="3">Trimestre 3</option></select><input name="v" type="number" min="0" max="20" step="0.25" required placeholder="Note sur 20"><button class="btn pri">Ajouter la note</button><button type="button" class="btn" data-act="addsubj">Ajouter une matière</button></form>'+(UI.addSubj?'<form data-form="subj" class="tools"><input name="sname" placeholder="Nom de la matière" aria-label="Nom de la matière" required><input name="scoef" type="number" min="0.5" step="0.5" value="1" aria-label="Coefficient" required><button class="btn pri">Ajouter</button><button type="button" class="btn" data-act="cancelsubj">Annuler</button></form>':'')+(n.length?T(['Matière','Trimestre','Note','Action'],n.map(p=>[p[0].m,'Trimestre '+p[0].t,f(p[0].v)+' / 20','<button class="btn dng" data-act="delnote" data-id="'+p[1]+'">Supprimer</button>'])):'<p class="lead">Aucune note pour cet élève.</p>')+'<p class="lead" role="status">'+esc(UI.msg)+'</p>';
+return '<div class="tools">'+stuSel()+'</div><form data-form="note" class="tools"><select name="m" aria-label="Matière">'+Object.keys(subjectsFor(selCl())).map(m=>'<option value="'+m+'"'+(m===UI.nsub?' selected':'')+'>'+m+'</option>').join('')+'</select><select name="t" aria-label="Trimestre"><option value="1">Trimestre 1</option><option value="2">Trimestre 2</option><option value="3">Trimestre 3</option></select><input name="v" type="number" min="0" max="20" step="0.25" required placeholder="Note sur 20"><button class="btn pri">Ajouter la note</button><button type="button" class="btn" data-act="addsubj">Ajouter une matière</button></form>'+(UI.addSubj?'<form data-form="subj" class="tools"><input name="sname" placeholder="Nom de la matière" aria-label="Nom de la matière" required><input name="scoef" type="number" min="0.5" step="0.5" value="1" aria-label="Coefficient" required><button class="btn pri">Ajouter</button><button type="button" class="btn" data-act="cancelsubj">Annuler</button></form>':'')+(n.length?T(['Matière','Trimestre','Note','Action'],n.map(p=>[p[0].m,'Trimestre '+p[0].t,f(p[0].v)+' / 20','<button class="btn dng" data-act="delnote" data-id="'+p[1]+'">Supprimer</button>'])):'<p class="lead">Aucune note pour cet élève.</p>')+'<p class="lead" role="status">'+esc(UI.msg)+'</p>';
 },
 bulletin(){
 const l=cs();
@@ -818,7 +864,7 @@ if(!l.length)return empty();
 const s=l.find(x=>x.id===UI.sel),t=UI.tri,g=gen(s.id,t);
 const rk=l.map(x=>gen(x.id,t)).filter(v=>v!==null).sort((a,b)=>b-a);
 const card=(a,b)=>'<div class="card"><b>'+a+'</b><span>'+b+'</span></div>';
-return '<div class="tools noprint">'+stuSel()+'<select data-bind="tri" aria-label="Période">'+[['1','Trimestre 1'],['2','Trimestre 2'],['3','Trimestre 3'],['0','Année']].map(x=>'<option value="'+x[0]+'"'+(x[0]===t?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><button class="btn pri" data-act="print">Imprimer</button></div><h2>'+nm(s)+'</h2><p class="lead">'+esc(s.cl)+', '+(t==='0'?'année':'trimestre '+t)+'</p><br>'+T(['Matière','Coefficient','Moyenne sur 20'],subjAvg(s.id,t).map(r=>[r[0],SUBJ[r[0]],f(r[1])]))+'<div class="cards">'+card(f(g),'Moyenne générale')+card(g===null?'—':(rk.indexOf(g)+1)+' / '+rk.length,'Rang')+card(dates(s.id,'A').length,'Absences')+card(dates(s.id,'R').length,'Retards')+'</div><p class="lead">Appréciation : '+apprec(g)+'</p>';
+return '<div class="tools noprint">'+stuSel()+'<select data-bind="tri" aria-label="Période">'+[['1','Trimestre 1'],['2','Trimestre 2'],['3','Trimestre 3'],['0','Année']].map(x=>'<option value="'+x[0]+'"'+(x[0]===t?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><button class="btn pri" data-act="print">Imprimer</button></div><h2>'+nm(s)+'</h2><p class="lead">'+esc(s.cl)+', '+(t==='0'?'année':'trimestre '+t)+'</p><br>'+T(['Matière','Coefficient','Moyenne sur 20'],subjAvg(s.id,t).map(r=>[r[0],subjectsFor(s.cl)[r[0]],f(r[1])]))+'<div class="cards">'+card(f(g),'Moyenne générale')+card(g===null?'—':(rk.indexOf(g)+1)+' / '+rk.length,'Rang')+card(dates(s.id,'A').length,'Absences')+card(dates(s.id,'R').length,'Retards')+'</div><p class="lead">Appréciation : '+apprec(g)+'</p>';
 }
 };
 const ensure=()=>{if(UI.isNew)return;if(!cs().some(s=>s.id===UI.sel))UI.sel=(cs()[0]||{}).id||''};
@@ -892,7 +938,7 @@ N.forEach((n,i)=>{
 if(addBlock(UI.cls))return;
 const id='d'+Date.now().toString(36)+i;
 S.students.push({id,nom:n,pre:P[i],sx:i%2?'F':'M',nai:'2012-0'+(i+1)+'-15',tut:'',tel:'',cl:UI.cls});
-Object.keys(SUBJ).forEach(m=>S.notes.push({e:id,m,t:'1',v:Math.round((6+Math.random()*13)*4)/4}));
+Object.keys(subjectsFor(UI.cls)).forEach(m=>S.notes.push({e:id,m,t:'1',v:Math.round((6+Math.random()*13)*4)/4}));
 const r=Math.random();
 S.att[td+'|'+id]=r<.7?'P':r<.85?'A':'R';
 });
@@ -906,10 +952,11 @@ if(a==='new'){UI.isNew=true;go('fiche');return}
 if(a==='print'){printHtmlFragment($('view').innerHTML,'');return}
 if(a==='addsubj'){UI.addSubj=true;UI.msg='';render();return}
 if(a==='cancelsubj'){UI.addSubj=false;render();return}
+if(a==='addpar'){addParallel(Number(b.dataset.lv));return}
 if(a==='preset'){
 const p=PRESETS[Number(id)];
 let lv=LEVELS.find(l=>NK(l.n)===NK(p.n));
-if(!lv){lv={n:p.n,c:[]};LEVELS.push(lv)}
+if(!lv){lv={n:p.n,cy:p.cy,pm:p.pm,pre:p.pre,c:[]};LEVELS.push(lv)}
 const added=p.c.filter(c=>!ALL.some(x=>NK(x)===NK(c)));
 added.forEach(c=>lv.c.push(c));
 LEVELS=LEVELS.filter(l=>l.c.length);
@@ -1102,6 +1149,7 @@ if(v==='__all')UI.pall=true;
 else{UI.pall=false;UI.cls=v}
 }
 if(b==='ptype')UI.ptype=v;
+if(b==='pm')setLevelMode(Number(e.target.dataset.lv),v);
 if(b==='subj')UI.subj=v;
 if(b==='date'&&v)UI.date=v;
 if(b==='sel'){UI.sel=v;UI.isNew=false}
@@ -1112,12 +1160,12 @@ view.addEventListener('submit',e=>{
 e.preventDefault();
 const d=Object.fromEntries(new FormData(e.target));
 const t=e.target.dataset.form;
+if(t==='cysubj'){addCycleSubject(e.target.dataset.cy,d.sname,d.scoef);return}
 if(t==='subj'){
 const sn=cleanName(d.sname),sc=Number(d.scoef);
 if(!sn||!(sc>0))return;
-if(Object.keys(SUBJ).some(m=>NK(m)===NK(sn))){UI.msg='Cette matière existe déjà.';render();return}
-SUBJ[sn]=sc;
-S.subjects=SUBJ;
+if(Object.keys(subjectsFor(UI.cls)).some(m=>NK(m)===NK(sn))){UI.msg='Cette matière existe déjà.';render();return}
+subjectsFor(UI.cls)[sn]=sc;
 UI.nsub=sn;
 UI.addSubj=false;
 UI.msg=OK;
@@ -1395,8 +1443,8 @@ status.textContent=code.length?'Chiffre '+code.length+' sur '+N:'\u00a0';
 const LI={en:0,de:1,es:2,ru:3,th:4};
 const LANGS=[['fr','Français'],['en','English'],['de','Deutsch'],['es','Español'],['ru','Русский'],['th','ไทย']];
 const OK='Modification apportée et appliquée.';
-const PRESETS=[{n:'6ème',c:mk('6ème ',3)},{n:'3ème',c:mk('3ème ',3)},{n:'Terminale L',c:mk('TL',2)},{n:'Terminale S',c:mk('TS',2)}];
-const ORDER=['Petit Section','Grande Section','CP1','CE1','CE2','CM1','CM2','6ème','5ème','4ème','3ème','2nde','1ère L','1ère S','Terminale L','Terminale S'];
+const PRESETS=[{n:'6ème',cy:'Collège',pm:'num',pre:'6ème ',c:mk('6ème ',3)},{n:'3ème',cy:'Collège',pm:'num',pre:'3ème ',c:mk('3ème ',3)},{n:'Terminale L',cy:'Lycée',pm:'none',pre:'Terminale L',c:['Terminale L']},{n:'Terminale S',cy:'Lycée',pm:'none',pre:'Terminale S',c:['Terminale S']}];
+const ORDER=['Tout petit section','Petit Section','Moyenne section','Grande Section','CP1','CP2','CE1','CE2','CM1','CM2','6ème','5ème','4ème','3ème','2nde','1ère L','1ère S','Terminale L','Terminale S'];
 const rank=n=>{const i=ORDER.indexOf(n);return i<0?99:i};
 const D={};
 const PAT=[];
@@ -1776,16 +1824,49 @@ stored=await hash(d.n1);
 lsSet(CK,stored);
 lockApp('Mot de passe modifié. Reconnectez-vous pour appliquer la modification.');
 }
-function letters(prefix){return ['a','b','c'].map(x=>prefix+x)}
-function primaryLevels(){return [{n:'Petit Section',c:letters('PS')},{n:'Grande Section',c:letters('GS')},{n:'CP1',c:letters('CP1')},{n:'CE1',c:letters('CE1')},{n:'CE2',c:letters('CE2')},{n:'CM1',c:letters('CM1')},{n:'CM2',c:letters('CM2')}]}
-function defLevels(){return primaryLevels().concat([{n:'5ème',c:mk('5ème ',3)},{n:'4ème',c:mk('4ème ',3)},{n:'2nde',c:mk('2nde ',4)},{n:'1ère L',c:mk('1ère L',2)},{n:'1ère S',c:mk('1ère S',2)}])}
-function migratePrimaryLevels(levels){
-if(!S||(S.levelsVersion||0)>=2)return levels;
-const missing=primaryLevels().filter(pl=>!levels.some(l=>l.n===pl.n));
-const migrated=missing.concat(levels);
-S.levelsVersion=2;
-S.levels=migrated;
-return migrated;
+function defLevels(){return [
+{n:'Tout petit section',cy:'Préscolaire',pm:'let',pre:'TPS',c:['TPSa']},
+{n:'Petit Section',cy:'Préscolaire',pm:'let',pre:'PS',c:['PSa','PSb','PSc']},
+{n:'Moyenne section',cy:'Préscolaire',pm:'let',pre:'MS',c:['MSa']},
+{n:'Grande Section',cy:'Préscolaire',pm:'let',pre:'GS',c:['GSa','GSb','GSc']},
+{n:'CP1',cy:'Primaire',pm:'let',pre:'CP1',c:['CP1a','CP1b','CP1c']},
+{n:'CP2',cy:'Primaire',pm:'let',pre:'CP2',c:['CP2a']},
+{n:'CE1',cy:'Primaire',pm:'let',pre:'CE1',c:['CE1a','CE1b','CE1c']},
+{n:'CE2',cy:'Primaire',pm:'let',pre:'CE2',c:['CE2a','CE2b','CE2c']},
+{n:'CM1',cy:'Primaire',pm:'let',pre:'CM1',c:['CM1a','CM1b','CM1c']},
+{n:'CM2',cy:'Primaire',pm:'let',pre:'CM2',c:['CM2a','CM2b','CM2c']},
+{n:'6ème',cy:'Collège',pm:'num',pre:'6ème ',c:['6ème 1']},
+{n:'5ème',cy:'Collège',pm:'num',pre:'5ème ',c:['5ème 1','5ème 2','5ème 3']},
+{n:'4ème',cy:'Collège',pm:'num',pre:'4ème ',c:['4ème 1','4ème 2','4ème 3']},
+{n:'3ème',cy:'Collège',pm:'num',pre:'3ème ',c:['3ème 1']},
+{n:'2nde',cy:'Lycée',pm:'num',pre:'2nde ',c:['2nde 1','2nde 2','2nde 3','2nde 4']},
+{n:'1ère L',cy:'Lycée',pm:'num',pre:'1ère L',c:['1ère L1','1ère L2']},
+{n:'1ère S',cy:'Lycée',pm:'num',pre:'1ère S',c:['1ère S1','1ère S2']},
+{n:'Terminale L',cy:'Lycée',pm:'none',pre:'Terminale L',c:['Terminale L']},
+{n:'Terminale S',cy:'Lycée',pm:'none',pre:'Terminale S',c:['Terminale S']}
+];}
+function nkLocal(s){return String(s).normalize('NFD').replace(/[\u0300-\u036f\s]/g,'').toLowerCase()}
+function migrateLevels(levels){
+if(!S||(S.levelsVersion||0)>=3)return levels;
+const defaults=defLevels();
+const upgraded=levels.map(l=>{
+ if(l.pm)return l;
+ const d=defaults.find(x=>nkLocal(x.n)===nkLocal(l.n));
+ let pm,pre;
+ if(d){pm=d.pm;pre=d.pre}
+ else if(l.c.length===1&&!/\d$/.test(l.c[0])){pm='none';pre=l.c[0]}
+ else if(l.c.length&&l.c.every(c=>/[a-z]$/.test(c))){pm='let';pre=l.c[0].slice(0,-1)}
+ else{pm='num';pre=(l.c[0]||l.n).replace(/\d+$/,'')}
+ return Object.assign({},l,{cy:l.cy||(d?d.cy:'Primaire'),pm:pm,pre:pre});
+});
+const names=defaults.map(d=>nkLocal(d.n));
+const missing=defaults.filter(d=>!upgraded.some(l=>nkLocal(l.n)===nkLocal(d.n)));
+const orderOf=n=>{const i=names.indexOf(nkLocal(n));return i<0?999:i};
+const sorted=upgraded.concat(missing).map((l,idx)=>({l:l,idx:idx})).sort((a,b)=>(orderOf(a.l.n)-orderOf(b.l.n))||(a.idx-b.idx)).map(q=>q.l);
+S.levelsVersion=3;
+S.levels=sorted;
+if(!S.cySubj){const base=(S.subjects&&Object.keys(S.subjects).length)?S.subjects:defSubj();S.cySubj={};['Préscolaire','Primaire','Collège','Lycée'].forEach(c=>{S.cySubj[c]=Object.assign({},base)})}
+return sorted;
 }
 function defSubj(){return {'Mathématiques':4,'Français':4,'Anglais':3,'Histoire-Géo':3,'SVT':2,'Physique-Chimie':3,'EPS':1,'Informatique':2}}
 function reloadState(raw){
@@ -1794,11 +1875,8 @@ try{n=JSON.parse(raw)}catch(x){n=null}
 S=n||{students:[],notes:[],att:{}};
 migrateTT();
 lang=S.lang||'fr';
-LEVELS=migratePrimaryLevels((S.levels&&S.levels.length)?S.levels:defLevels());
+LEVELS=migrateLevels((S.levels&&S.levels.length)?S.levels:defLevels());
 ALL=LEVELS.flatMap(l=>l.c);
-Object.keys(SUBJ).forEach(k=>{delete SUBJ[k]});
-Object.assign(SUBJ,(S.subjects&&Object.keys(S.subjects).length)?S.subjects:defSubj());
-S.subjects=SUBJ;
 if(!ALL.includes(UI.cls))UI.cls=ALL[0];
 document.documentElement.lang=lang;
 fillCls();
