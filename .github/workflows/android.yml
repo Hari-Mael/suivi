@@ -39,6 +39,21 @@ jobs:
           cp src/SuiviDeClasse.Host/Web/index.html android/app/src/main/assets/
           cp src/SuiviDeClasse.Host/Web/xlsx.full.min.js android/app/src/main/assets/
 
+      - name: Vérifier les secrets de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Le secret $name est vide. Ajoute-le dans Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+          echo "Les quatre secrets sont présents."
+
       - name: Décoder la clé de signature
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -53,8 +68,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon
 
+      - name: Lister les APK produits
+        run: |
+          echo "Fichiers trouvés dans le dossier de sortie :"
+          find android/app/build/outputs -name "*.apk" -print || true
+
       - name: Publier l'APK
         uses: actions/upload-artifact@v4
         with:
           name: SuiviDeClasse-APK-release
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
