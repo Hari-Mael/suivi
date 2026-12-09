@@ -7,6 +7,8 @@
 <link rel="icon" id="fav" href="data:,">
 <style>
 :root{--base:#0d0f14;--panel:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--txt:#e6e9f0;--mut:#8b93a7;--amber:#ffb020;--red:#ff4d6a;--teal:#2de2b7;--mono:ui-monospace,Menlo,Consolas,monospace}
+html[data-theme="light"]{--base:#f4f6fa;--panel:rgba(0,0,0,.035);--line:rgba(0,0,0,.12);--txt:#1c2330;--mut:#5a6376;--amber:#b87300;--red:#d6334f;--teal:#0e9c78;color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{background:var(--base);color:var(--txt);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
@@ -287,6 +289,19 @@ const sub=subjectsOfCycle(cy);
 if(Object.keys(sub).some(m=>NK(m)===NK(sn))){UI.msg='Cette matière existe déjà dans ce cycle.';render();return}
 sub[sn]=sc;save();UI.msg=OK;render();
 }
+function themeUI(){
+const cur=(S&&S.theme)||'dark';
+const opts=[['dark','Sombre'],['light','Clair'],['system','Système (selon l’appareil)']];
+return '<p class="lead">Choisis l’apparence de l’application. Le choix est enregistré sur cet appareil.</p><div class="tools">'+opts.map(o=>'<button class="btn'+(o[0]===cur?' pri':'')+'" data-act="theme" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>';
+}
+function applyTheme(){
+const pref=(S&&S.theme)||'dark';
+const systemLight=!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches);
+const light=pref==='light'||(pref==='system'&&systemLight);
+document.documentElement.dataset.theme=light?'light':'dark';
+}
+if(window.matchMedia){const sysMq=window.matchMedia('(prefers-color-scheme: light)');if(sysMq.addEventListener)sysMq.addEventListener('change',()=>{if(S&&S.theme==='system')applyTheme()});}
+applyTheme();
 function cycleView(i){
 const cy=['Préscolaire','Primaire','Collège','Lycée'][i];
 const rows=LEVELS.map((l,k)=>[l,k]).filter(p=>p[0].cy===cy).map(p=>{
@@ -312,9 +327,9 @@ const items=[
 {id:'docs',label:'Documents officiels',icon:'shield',children:[{id:'idcard',label:'Carte d’identité scolaire'},{id:'cert',label:'Certificat de scolarité'},{id:'stucard',label:'Carte élève'},{id:'tpl',label:'Modèles'}]},
 {id:'edt',label:'Emploi du temps',icon:'clock',children:[{id:'ttg',label:'Global'},{id:'ttl',label:'Par niveau'}]},
 {id:'cycles',label:'Cycle scolaire',icon:'doc',children:[{id:'cy0',label:'Préscolaire'},{id:'cy1',label:'Primaire'},{id:'cy2',label:'Collège'},{id:'cy3',label:'Lycée'}]},
-{id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
+{id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Thème'},{id:'couleur',label:'Choisir le thème'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
 ];
-const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
+const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',couleur:'Thème',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const UI={cls:ALL[0],view:'dash',sel:'',edit:'',isNew:false,date:today(),tri:'1',ph:'',msg:'',ptype:'liste',subj:'Mathématiques',nsub:'',addSubj:false,pall:false,tdoc:'idcard',tedit:'',fl:'',fc:'',fs:'level',dscope:'one'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -800,7 +815,7 @@ return '<div class="tools noprint"><select data-bind="ptype" aria-label="Documen
 },
 idcard(){return docUI('idcard')},
 cert(){return docUI('cert')},
-stucard(){return docUI('stucard')},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
+stucard(){return docUI('stucard')},couleur(){return themeUI()},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
 tpl(){
 const doc=UI.tdoc,tl=tplList(doc),act=activeTpl(doc),cfg=DOCS[doc];
 const ed=UI.tedit?tl.find(x=>x.id===UI.tedit&&!x.def):null;
@@ -886,7 +901,7 @@ const b='<button class="row" title="'+it.label+'" '+attr+'>'+svg(it.icon)+'<span
 const s=it.children?'<div class="sub" id="sub-'+it.id+'">'+it.children.map(c=>c.h?'<span class="label">'+c.h+'</span>':'<button class="row" data-go="'+c.id+'"><span class="txt">'+c.label+'</span></button>').join('')+'</div>':'';
 return b+s;
 }).join('');
-function render(){
+function render(){applyTheme();
 ensure();
 $('vt').textContent=TITLES[UI.view];
 clsSel.value=UI.cls;
@@ -952,6 +967,7 @@ if(a==='new'){UI.isNew=true;go('fiche');return}
 if(a==='print'){printHtmlFragment($('view').innerHTML,'');return}
 if(a==='addsubj'){UI.addSubj=true;UI.msg='';render();return}
 if(a==='cancelsubj'){UI.addSubj=false;render();return}
+if(a==='theme'){S.theme=v;save();applyTheme();render();return}
 if(a==='addpar'){addParallel(Number(b.dataset.lv));return}
 if(a==='preset'){
 const p=PRESETS[Number(id)];
