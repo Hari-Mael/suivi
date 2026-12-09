@@ -10,3 +10,4 @@ WebView2Runtime/
 *.db-wal
 *.db-shm
 TestResults/
+*.jks
