@@ -134,7 +134,7 @@ h2{font-size:18px;font-weight:650;margin:8px 0 10px}
 .skn span{font-size:16px}
 .qr{flex:none;width:34mm;height:34mm}
 .cert{border:1px solid var(--line);border-radius:3mm;padding:10mm;margin-bottom:6mm;line-height:1.8;break-after:page}
-.cert .sig{margin-top:12mm;text-align:right}
+.cert .entete{text-align:center;border-bottom:1px solid #333;margin-bottom:6mm;padding-bottom:3mm}.cert .sig{margin-top:12mm;text-align:right}
 .tt tbody th{white-space:nowrap;font-weight:500;color:var(--mut);font-size:12px}
 .tt .rec td{text-align:center;color:var(--mut);background:rgba(255,255,255,.04)}
 .tt .free{text-align:center;color:var(--mut)}
@@ -245,7 +245,7 @@ if(SUIVI_NATIVE){
 try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&!Object.prototype.hasOwnProperty.call(suiviCache,k)){const v=localStorage.getItem(k);suiviCache[k]=v;suiviPost('store.set',[k,v])}}}catch(e){}
 }
 const RECORDS_FLAG='suivi.records.v1';
-const RECORD_KEYS=['students','notes','att','tpls'];
+const RECORD_KEYS=['students','notes','att','tpls','courses'];
 let recSnap=new Map();
 let migratedFromBlob=false;
 const newNoteId=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -256,17 +256,19 @@ const snapshotState=st=>{
  (st.notes||[]).forEach(x=>m.set('note\u0001'+x.id,JSON.stringify(x)));
  Object.keys(st.att||{}).forEach(k=>m.set('att\u0001'+k,JSON.stringify(st.att[k])));
  (st.tpls||[]).forEach(x=>m.set('tpl\u0001'+x.id,JSON.stringify(x)));
+ (st.courses||[]).forEach(x=>m.set('course\u0001'+x.id,JSON.stringify(x)));
  Object.keys(st).forEach(k=>{if(RECORD_KEYS.indexOf(k)<0&&st[k]!==undefined)m.set('setting\u0001'+k,JSON.stringify(st[k]))});
  return m;
 };
 const stateFromRecords=list=>{
- const st={students:[],notes:[],att:{},tpls:[]};
+ const st={students:[],notes:[],att:{},tpls:[],courses:[]};
  list.forEach(r=>{
   const d=JSON.parse(r.data);
   if(r.type==='student')st.students.push(d);
   else if(r.type==='note')st.notes.push(d);
   else if(r.type==='att')st.att[r.id]=d;
   else if(r.type==='tpl')st.tpls.push(d);
+  else if(r.type==='course')st.courses.push(d);
   else if(r.type==='setting')st[r.id]=d;
  });
  return st;
@@ -385,6 +387,55 @@ window.suiviSyncConflicts=function(json){
  document.body.appendChild(box);
  box.addEventListener('click',function(e){const b=e.target.closest('[data-conf]');if(!b)return;const c=list[+b.dataset.conf];AndroidBridge.resolveConflict(c.type,c.id,b.dataset.c);box.remove()});
 };
+function coursUI(){
+const list=(S.courses||[]).map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(String(c.kind).toUpperCase())+'</td><td>'+Math.round(c.size/1024)+' Ko</td><td><button class="btn dng" data-act="delcourse" data-id="'+esc(c.id)+'">Supprimer</button></td></tr>').join('');
+return '<form data-form="course" class="fg"><label>Supports de cours (PDF, Word, PowerPoint — 5 Mo maximum par fichier)<input name="file" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label><div class="tools"><button class="btn pri" type="submit">Importer</button></div></form><p class="lead" role="status">'+esc(UI.msg||'')+'</p>'+(list?'<table><thead><tr><th>Nom</th><th>Type</th><th>Taille</th><th></th></tr></thead><tbody>'+list+'</tbody></table>':'<p class="lead">Aucun support de cours importé.</p>');
+}
+function importCourses(files){
+const list=Array.from(files||[]);
+const allowed=/\.(pdf|docx?|pptx?)$/i;
+const maxBytes=5*1024*1024;
+const ok=list.filter(f=>allowed.test(f.name)&&f.size<=maxBytes);
+const badType=list.filter(f=>!allowed.test(f.name)).length;
+const tooBig=list.filter(f=>allowed.test(f.name)&&f.size>maxBytes).length;
+if(!ok.length){UI.msg=list.length?'Aucun fichier valide (PDF, Word ou PowerPoint, 5 Mo maximum).':'Choisis au moins un fichier.';render();return}
+let done=0;
+ok.forEach(f=>{
+ const reader=new FileReader();
+ reader.onload=()=>{
+  S.courses=S.courses||[];
+  S.courses.push({id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:f.name,kind:f.name.split('.').pop().toLowerCase(),mime:f.type||'application/octet-stream',size:f.size,data:reader.result,added:today()});
+  done++;
+  if(done===ok.length){
+   save();
+   UI.msg=ok.length+' support(s) importé(s)'+(badType?' · '+badType+' ignoré(s) (format non pris en charge)':'')+(tooBig?' · '+tooBig+' trop volumineux (5 Mo maximum)':'');
+   render();
+  }
+ };
+ reader.readAsDataURL(f);
+});
+}
+function expDocsUI(){
+const list=S.courses||[];
+if(!list.length)return '<p class="lead">Aucun support de cours à télécharger. Importe-les depuis Cours → Importer des cours.</p>';
+return '<table><thead><tr><th>Nom</th><th>Type</th><th></th></tr></thead><tbody>'+list.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(String(c.kind).toUpperCase())+'</td><td><button class="btn" data-act="dlcourse" data-id="'+esc(c.id)+'">Télécharger</button></td></tr>').join('')+'</tbody></table>';
+}
+function downloadCourse(id){
+const c=(S.courses||[]).find(x=>x.id===id);
+if(!c)return;
+const comma=c.data.indexOf(',');
+const bin=atob(c.data.slice(comma+1));
+const bytes=new Uint8Array(bin.length);
+for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+const blob=new Blob([bytes],{type:c.mime||'application/octet-stream'});
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+a.href=url;a.download=c.name;
+document.body.appendChild(a);
+a.click();
+a.remove();
+setTimeout(function(){URL.revokeObjectURL(url)},60000);
+}
 function themeUI(){
 const cur=(S&&S.theme)||'dark';
 const opts=[['dark','Sombre'],['light','Clair'],['system','Système (selon l’appareil)']];
@@ -419,13 +470,14 @@ const items=[
 {id:'suivi',label:'Suivi',icon:'check',children:[{id:'presence',label:'Présence'},{id:'absences',label:'Absences'},{id:'retards',label:'Retards'}]},
 {id:'notes',label:'Notes',icon:'edit'},
 {id:'bulletin',label:'Bulletin',icon:'doc'},
-{id:'rapport',label:'Rapport',icon:'sheet',children:[{id:'imp',label:'Importer depuis Excel'},{id:'exp',label:'Exporter vers Excel'},{id:'imprimer',label:'Imprimer'}]},
+{id:'rapport',label:'Rapport',icon:'sheet',children:[{id:'imp',label:'Importer depuis Excel'},{id:'exp',label:'Exporter vers Excel'},{id:'expdocs',label:'Exporter PDF, Word, PowerPoint'},{id:'imprimer',label:'Imprimer'}]},
 {id:'docs',label:'Documents officiels',icon:'shield',children:[{id:'idcard',label:'Carte d’identité scolaire'},{id:'cert',label:'Certificat de scolarité'},{id:'stucard',label:'Carte élève'},{id:'tpl',label:'Modèles'}]},
 {id:'edt',label:'Emploi du temps',icon:'clock',children:[{id:'ttg',label:'Global'},{id:'ttl',label:'Par niveau'}]},
 {id:'cycles',label:'Cycle scolaire',icon:'doc',children:[{id:'cy0',label:'Préscolaire'},{id:'cy1',label:'Primaire'},{id:'cy2',label:'Collège'},{id:'cy3',label:'Lycée'}]},
+{id:'cours',label:'Cours',icon:'doc',children:[{id:'coursimp',label:'Importer des cours'}]},
 {id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Synchronisation'},{id:'sync',label:'Synchroniser avec le PC'},{h:'Thème'},{id:'couleur',label:'Choisir le thème'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
 ];
-const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',couleur:'Thème',sync:'Synchronisation',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
+const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',coursimp:'Importer des cours',expdocs:'Exporter PDF, Word, PowerPoint',couleur:'Thème',sync:'Synchronisation',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const UI={cls:ALL[0],view:'dash',sel:'',edit:'',isNew:false,date:today(),tri:'1',ph:'',msg:'',ptype:'liste',subj:'Mathématiques',nsub:'',addSubj:false,pall:false,tdoc:'idcard',tedit:'',fl:'',fc:'',fs:'level',dscope:'one'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -764,8 +816,8 @@ const CPH='ecole, ville, annee_scolaire, date, classe, effectif, filles, garcons
 const FR=(a,b)=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>';
 const DOCS={
 idcard:{kind:'student',layout:'cards',ph:PHS,def:{css:CARDCSS,html:'<div class="idk"><div class="idh">{{ecole}}</div><div class="idt">Carte d’identité scolaire</div><div class="idb">{{photo}}<div class="idf"><div><span>Nom</span>{{nom}}</div><div><span>Prénom</span>{{prenom}}</div><div><span>Naissance</span>{{naissance}}</div><div><span>Lieu de naissance</span>{{lieu_naissance}}</div><div><span>Classe</span>{{classe}}</div><div><span>Numéro</span>{{numero}}</div><div><span>Année scolaire</span>{{annee_scolaire}}</div></div></div></div>'}},
-cert:{kind:'student',layout:'pages',ph:PHS,def:{css:'.cert{border:1px solid #333;border-radius:3mm;padding:10mm;line-height:1.8}.cert .idh{font-weight:700;text-align:center;text-transform:uppercase;margin-bottom:6mm}.cert .sig{margin-top:12mm;text-align:right}',html:'<div class="cert"><div class="idh">{{ecole}}</div><h2>Certificat de scolarité</h2><p>Je soussigné(e), chef d’établissement de {{etablissement}}, certifie que l’élève {{nom_complet}}, né(e) le {{naissance}} à {{lieu_naissance}}, numéro {{numero}}, est régulièrement inscrit(e) en classe de {{classe}} pour l’année scolaire {{annee_scolaire}}.</p><p>Ce certificat est délivré pour servir et valoir ce que de droit.</p><p class="sig">Fait à {{ville}}, le {{date}}</p><p class="sig">Le chef d’établissement</p></div>'}},
-stucard:{kind:'student',layout:'cards',ph:PHS,def:{css:CARDCSS,html:'<div class="idk"><div class="idh">{{ecole}}</div><div class="skb"><div class="skn"><b>{{nom}}</b><span>{{prenom}}</span></div>{{qr}}</div></div>'}},
+cert:{kind:'student',layout:'pages',ph:PHS,def:{css:'.cert{border:1px solid #333;border-radius:3mm;padding:10mm;line-height:1.8}.cert .idh{font-weight:700;text-align:center;text-transform:uppercase;margin-bottom:6mm}.cert .entete{text-align:center;border-bottom:1px solid #333;margin-bottom:6mm;padding-bottom:3mm}.cert .sig{margin-top:12mm;text-align:right}',html:'<div class="cert"><div class="entete"><div class="idh">{{ecole}}</div><div>{{adresseetab}}</div><div>{{contactetab}}</div></div><h2>Certificat de scolarité</h2><p>Je soussigné(e), {{directeurprenom}} {{directeurnom}}, chef d’établissement de {{etablissement}}, certifie que l’élève {{nom_complet}}, né(e) le {{naissance}} à {{lieu_naissance}}, numéro {{numero}}, est régulièrement inscrit(e) en classe de {{classe}} pour l’année scolaire {{annee_scolaire}}.</p><p>Ce certificat est délivré pour servir et valoir ce que de droit.</p><p class="sig">Fait à {{ville}}, le {{date}}</p><p class="sig">Le chef d’établissement</p></div>'}},
+stucard:{kind:'student',layout:'cards',ph:PHS,def:{css:CARDCSS+'.ph{width:22mm;height:26mm;object-fit:cover;border-radius:2mm;display:flex;align-items:center;justify-content:center;background:#222;color:#fff;font-weight:700}',html:'<div class="idk"><div class="idh">{{ecole}}</div><div class="idt">Carte élève</div><div class="idb">{{photo}}<div class="idf"><div><span>Nom</span>{{nom}}</div><div><span>Prénom</span>{{prenom}}</div><div><span>Classe</span>{{classe}}</div><div><span>Numéro</span>{{numero}}</div></div></div>{{qr}}</div>'}},
 fiche:{kind:'student',layout:'pages',ph:PHS,def:{css:'.idc{display:flex;align-items:center;gap:16px;margin-bottom:12px}.cph{flex:none;width:96px;height:96px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#222;color:#fff;font-size:30px;font-weight:700}',html:'<div class="fiche"><div class="idc">{{photo}}<div><h2>{{nom_complet}}</h2><p>{{classe}}</p></div></div><table><tr><th>Champ</th><th>Valeur</th></tr>'+FR('Sexe','{{sexe}}')+FR('Naissance','{{naissance}}')+FR('Lieu de naissance','{{lieu_naissance}}')+FR('Adresse','{{adresse}}')+FR('Nom du père','{{pere}}')+FR('Profession du père','{{profession_pere}}')+FR('Contact du père','{{contact_pere}}')+FR('Nom de la mère','{{mere}}')+FR('Profession de la mère','{{profession_mere}}')+FR('Contact de la mère','{{contact_mere}}')+FR('Tuteur','{{tuteur}}')+FR('Téléphone','{{telephone}}')+FR('Moyenne générale','{{moyenne}}')+FR('Absences','{{absences}}')+FR('Retards','{{retards}}')+'</table></div>'}},
 bulletin:{kind:'student',layout:'pages',ph:PHS+', periode, tableau, rang, appreciation',def:{css:'',html:'<div class="bul"><h2>{{nom_complet}}</h2><p>{{classe}}, {{periode}}</p>{{tableau}}<table><tr><th>Moyenne générale</th><td>{{moyenne}}</td><th>Rang</th><td>{{rang}}</td></tr><tr><th>Absences</th><td>{{absences}}</td><th>Retards</th><td>{{retards}}</td></tr></table><p>Appréciation : {{appreciation}}</p></div>'}},
 liste:{kind:'class',layout:'pages',ph:CPH,def:{css:'',html:'<h2>Liste de la classe {{classe}}</h2><p>{{effectif}} élèves, {{filles}} filles, {{garcons}} garçons. Édité le {{date}}</p>{{tableau}}'}},
@@ -777,7 +829,7 @@ const byCls=c=>S.students.filter(s=>s.cl===c).sort((a,b)=>(a.nom+a.pre).localeCo
 const LIMITS={total:100000,classMax:60,classMin:15};
 const classBlock=cl=>byCls(cl).length>=LIMITS.classMax?'La classe '+cl+' est complète : '+LIMITS.classMax+' élèves au maximum.':'';
 const addBlock=cl=>S.students.length>=LIMITS.total?'Limite atteinte : '+LIMITS.total+' élèves au maximum dans l’application.':classBlock(cl);
-const baseCtx=()=>({ecole:schoolName(),etablissement:dv(S.school),ville:dv(S.city),anneescolaire:schoolYear(),date:fd(today())});
+const baseCtx=()=>({ecole:schoolName(),etablissement:dv(S.school),ville:dv(S.city),adresseetab:dv(S.address),contactetab:dv(S.contact),directeurprenom:dv(S.dirPre),directeurnom:dv(S.dirNom),anneescolaire:schoolYear(),date:fd(today())});
 const stuCtx=(s,doc)=>{
 const t=UI.tri,g=doc==='bulletin'?gen(s.id,t):gen(s.id,'0');
 const ctx=Object.assign(baseCtx(),{nom:esc(s.nom.toUpperCase()),prenom:esc(s.pre),nomcomplet:nm(s),sexe:s.sx==='F'?'Fille':'Garçon',naissance:fd(s.nai),lieunaissance:dv(s.ln),classe:esc(s.cl),numero:()=>esc(numOf(s)),adresse:dv(s.ad),tuteur:dv(s.tut),telephone:dv(s.tel),pere:dv(s.pn),professionpere:dv(s.pp),contactpere:dv(s.pc),mere:dv(s.mn),professionmere:dv(s.mp),contactmere:dv(s.mc),photo:s.ph?'<img class="cph" src="'+esc(s.ph)+'" alt="">':'<span class="cph">'+ini(s)+'</span>',photourl:esc(s.ph||''),qr:()=>qrSvg(qrText(s)),moyenne:f(g),absences:dates(s.id,'A').length,retards:dates(s.id,'R').length});
@@ -911,7 +963,7 @@ return '<div class="tools noprint"><select data-bind="ptype" aria-label="Documen
 },
 idcard(){return docUI('idcard')},
 cert(){return docUI('cert')},
-stucard(){return docUI('stucard')},couleur(){return themeUI()},sync(){return syncUI()},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
+stucard(){return docUI('stucard')},couleur(){return themeUI()},coursimp(){return coursUI()},expdocs(){return expDocsUI()},sync(){return syncUI()},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
 tpl(){
 const doc=UI.tdoc,tl=tplList(doc),act=activeTpl(doc),cfg=DOCS[doc];
 const ed=UI.tedit?tl.find(x=>x.id===UI.tedit&&!x.def):null;
@@ -960,7 +1012,7 @@ return '<form data-form="clsdel" class="fg"><label>Classe<select name="old">'+AL
 about(){
 const hasImg=!!(S.icon&&S.icon.startsWith('data:image/'));
 const icons=['📚','🎓','🏫','📝','📊','🏆','⭐','🧑‍🏫'];
-return '<form data-form="about" class="fg"><label>Nom de l’application<input name="name" value="'+esc(S.name||tx('Suivi de classe'))+'" required></label><label>Nom de l’établissement<input name="school" value="'+esc(S.school||'')+'"></label><label>Ville<input name="city" value="'+esc(S.city||'')+'"></label><div class="tools"><button class="btn pri">Appliquer</button></div></form><h2>Icône de l’application</h2><div class="phr">'+iconHTML()+'<div class="tools">'+icons.map(e=>'<button class="chip" data-nt data-act="icon" data-id="'+e+'">'+e+'</button>').join('')+'<label class="btn">Importer une image<input type="file" accept="image/*" data-bind="icon" hidden></label><label class="btn'+(hasImg?'':' off')+'">Modifier l’image<input type="file" accept="image/*" data-bind="icon" hidden'+(hasImg?'':' disabled')+'></label><button class="btn dng" data-act="delicon"'+(hasImg?'':' disabled')+'>Supprimer l’image</button></div></div><p class="lead" role="status">'+esc(UI.msg)+'</p>';
+return '<form data-form="about" class="fg"><label>Nom de l’application<input name="name" value="'+esc(S.name||tx('Suivi de classe'))+'" required></label><label>Nom de l’établissement<input name="school" value="'+esc(S.school||'')+'"></label><label>Ville<input name="city" value="'+esc(S.city||'')+'"></label><label>Adresse de l’établissement<input name="address" value="'+esc(S.address||'')+'"></label><label>Contact (téléphone, e-mail)<input name="contact" value="'+esc(S.contact||'')+'"></label><label>Prénom du directeur<input name="dirpre" value="'+esc(S.dirPre||'')+'"></label><label>Nom du directeur<input name="dirnom" value="'+esc(S.dirNom||'')+'"></label><div class="tools"><button class="btn pri">Appliquer</button></div></form><h2>Icône de l’application</h2><div class="phr">'+iconHTML()+'<div class="tools">'+icons.map(e=>'<button class="chip" data-nt data-act="icon" data-id="'+e+'">'+e+'</button>').join('')+'<label class="btn">Importer une image<input type="file" accept="image/*" data-bind="icon" hidden></label><label class="btn'+(hasImg?'':' off')+'">Modifier l’image<input type="file" accept="image/*" data-bind="icon" hidden'+(hasImg?'':' disabled')+'></label><button class="btn dng" data-act="delicon"'+(hasImg?'':' disabled')+'>Supprimer l’image</button></div></div><p class="lead" role="status">'+esc(UI.msg)+'</p>';
 },
 absences(){return trk('A')},
 retards(){return trk('R')},
@@ -1065,6 +1117,8 @@ if(a==='addsubj'){UI.addSubj=true;UI.msg='';render();return}
 if(a==='cancelsubj'){UI.addSubj=false;render();return}
 if(a==='syncnow'){AndroidBridge.syncNow();UI.syncMsg='Synchronisation en cours…';render();return}
 if(a==='unpair'){AndroidBridge.unpair();UI.syncMsg='PC oublié.';render();return}
+if(a==='dlcourse'){downloadCourse(b.dataset.id);return}
+if(a==='delcourse'){S.courses=(S.courses||[]).filter(c=>c.id!==b.dataset.id);save();render();return}
 if(a==='theme'){S.theme=v;save();applyTheme();render();return}
 if(a==='addpar'){addParallel(Number(b.dataset.lv));return}
 if(a==='preset'){
@@ -1274,6 +1328,7 @@ view.addEventListener('submit',e=>{
 e.preventDefault();
 const d=Object.fromEntries(new FormData(e.target));
 const t=e.target.dataset.form;
+if(t==='course'){importCourses(e.target.elements.file.files);return}
 if(t==='pair'){AndroidBridge.pairWithCode(d.code||'',d.host||'');UI.syncMsg='Recherche du PC…';render();return}
 if(t==='cysubj'){addCycleSubject(e.target.dataset.cy,d.sname,d.scoef);return}
 if(t==='subj'){
@@ -1308,6 +1363,10 @@ if(t==='about'){
 S.name=cleanName(d.name)||S.name;
 S.school=cleanName(d.school);
 S.city=cleanName(d.city);
+S.address=cleanName(d.address);
+S.contact=cleanName(d.contact);
+S.dirPre=cleanName(d.dirpre);
+S.dirNom=cleanName(d.dirnom);
 save();
 applyBrand();
 UI.msg=OK;
