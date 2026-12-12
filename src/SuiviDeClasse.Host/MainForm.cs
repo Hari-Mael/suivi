@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Newtonsoft.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -15,6 +16,7 @@ namespace SuiviDeClasse.Host
 
         private readonly WebView2 webView = new WebView2 { Dock = DockStyle.Fill };
         private readonly SqliteStudentStore store;
+        private readonly KeyValueStore keyValues;
         private readonly BridgeHost bridge;
 
         public MainForm()
@@ -27,12 +29,18 @@ namespace SuiviDeClasse.Host
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SuiviDeClasse");
             Directory.CreateDirectory(dataDirectory);
 
-            store = new SqliteStudentStore(Path.Combine(dataDirectory, "suivi.db"));
-            bridge = new BridgeHost(store, new StudentRules());
+            string databasePath = Path.Combine(dataDirectory, "suivi.db");
+            store = new SqliteStudentStore(databasePath);
+            keyValues = new KeyValueStore(databasePath);
+            bridge = new BridgeHost(store, new StudentRules(), keyValues);
 
             Controls.Add(webView);
             Load += async (sender, args) => await InitializeSafelyAsync();
-            FormClosed += (sender, args) => store.Dispose();
+            FormClosed += (sender, args) =>
+            {
+                store.Dispose();
+                keyValues.Dispose();
+            };
         }
 
         private async Task InitializeSafelyAsync()
@@ -59,6 +67,8 @@ namespace SuiviDeClasse.Host
             await webView.EnsureCoreWebView2Async(environment);
 
             CoreWebView2 core = webView.CoreWebView2;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "window.__suiviPreload = " + JsonConvert.SerializeObject(keyValues.GetAll()) + ";");
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;

@@ -7,6 +7,7 @@ using SuiviDeClasse.Core.Models;
 using SuiviDeClasse.Core.Persistence;
 using SuiviDeClasse.Core.Rules;
 using SuiviDeClasse.Core.Services;
+using SuiviDeClasse.Data;
 
 namespace SuiviDeClasse.Host
 {
@@ -15,12 +16,14 @@ namespace SuiviDeClasse.Host
         private readonly IStudentStore store;
         private readonly StudentRules rules;
         private readonly StudentService students;
+        private readonly KeyValueStore keyValues;
         private readonly Dictionary<string, Func<JArray, object>> routes;
 
-        public BridgeHost(IStudentStore store, StudentRules rules)
+        public BridgeHost(IStudentStore store, StudentRules rules, KeyValueStore keyValues)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            this.keyValues = keyValues ?? throw new ArgumentNullException(nameof(keyValues));
             students = new StudentService(store, rules);
 
             routes = new Dictionary<string, Func<JArray, object>>
@@ -34,6 +37,8 @@ namespace SuiviDeClasse.Host
                     Arg<List<Dictionary<string, string>>>(args, 0),
                     Arg<string>(args, 1),
                     Arg<List<string>>(args, 2)) },
+                { "store.set", args => { keyValues.Set(Arg<string>(args, 0), Arg<string>(args, 1)); return null; } },
+                { "store.delete", args => { keyValues.Delete(Arg<string>(args, 0)); return null; } },
                 { "limits.status", args => LimitStatus(Arg<string>(args, 0)) },
                 { "documents.manualLabels", args => TemplateRenderer.ManualLabels(Arg<string>(args, 0)) },
                 { "documents.fill", args => TemplateRenderer.Fill(
