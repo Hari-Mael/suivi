@@ -1,0 +1,58 @@
+name: auto-unzip
+
+on:
+  push:
+    paths:
+      - '*.zip'
+      - '**/*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Extraire les archives
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          found=0
+          for zip in **/*.zip; do
+            found=1
+            echo "Archive trouvée : $zip"
+            tmp="$(mktemp -d)"
+            unzip -q -o "$zip" -d "$tmp"
+            src="$tmp"
+            real=()
+            for e in "$tmp"/* "$tmp"/.[!.]*; do [ -e "$e" ] && real+=("$e"); done
+            if [ "${#real[@]}" -eq 1 ] && [ -d "${real[0]}" ]; then src="${real[0]}"; fi
+            if [ -d "$src/.github/workflows" ]; then
+              echo "::warning::Les workflows de $zip ne sont pas copiés (GitHub refuse cette modification) : à envoyer à la main."
+            fi
+            if find "$src" -name '*.jks' | grep -q .; then
+              echo "::warning::Un fichier .jks a été ignoré dans $zip (clé de signature jamais versionnée)."
+            fi
+            ( cd "$src" && tar --exclude='.github/workflows' --exclude='.git' --exclude='*.jks' -cf - . ) | tar -C . -xf -
+            rm -f "$zip"
+            rm -rf "$tmp"
+            echo "Archive extraite puis supprimée : $zip"
+          done
+          [ "$found" -eq 1 ] || echo "Aucune archive à extraire."
+
+      - name: Enregistrer les fichiers extraits
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Rien à enregistrer."
+            exit 0
+          fi
+          git commit -m "Extraction automatique des archives [skip ci]"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
