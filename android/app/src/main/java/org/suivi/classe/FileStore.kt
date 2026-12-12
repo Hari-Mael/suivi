@@ -64,6 +64,13 @@ class FileStore(private val root: File, private val quotaBytes: Long) {
     fun hasFinal(id: String): Boolean = finalFile(id).exists()
 
     @Synchronized
+    fun finalFileOrThrow(id: String): File {
+        val file = finalFile(id)
+        check(file.exists()) { "Fichier absent de ce téléphone." }
+        return file
+    }
+
+    @Synchronized
     fun finalSize(id: String): Long = finalFile(id).let { if (it.exists()) it.length() else 0L }
 
     @Synchronized

@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Diagnostics;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -47,6 +49,8 @@ namespace SuiviDeClasse.Host
                 { "file.end", args => { files.End(Arg<string>(args, 0), Arg<long>(args, 1)); return null; } },
                 { "file.abort", args => { files.Abort(Arg<string>(args, 0)); return null; } },
                 { "file.delete", args => { files.Delete(Arg<string>(args, 0)); return null; } },
+                { "file.export", args => ExportFile(Arg<string>(args, 0), Arg<string>(args, 1)) },
+                { "file.open", args => { OpenFile(Arg<string>(args, 0), Arg<string>(args, 1)); return null; } },
                 { "store.set", args => { keyValues.Set(Arg<string>(args, 0), Arg<string>(args, 1)); return null; } },
                 { "store.delete", args => { keyValues.Delete(Arg<string>(args, 0)); return null; } },
                 { "limits.status", args => LimitStatus(Arg<string>(args, 0)) },
@@ -94,6 +98,48 @@ namespace SuiviDeClasse.Host
                 classMin = rules.ClassMin,
                 belowMinimum = rules.IsBelowClassMinimum(store, className)
             };
+        }
+
+        private object ExportFile(string id, string name)
+        {
+            string source = files.FinalFilePath(id);
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            Directory.CreateDirectory(folder);
+            string target = UniqueTarget(folder, SafeName(name));
+            File.Copy(source, target);
+            return new { path = target };
+        }
+
+        private void OpenFile(string id, string name)
+        {
+            string source = files.FinalFilePath(id);
+            string folder = Path.Combine(Path.GetTempPath(), "SuiviDeClasse");
+            Directory.CreateDirectory(folder);
+            string target = Path.Combine(folder, SafeName(name));
+            File.Copy(source, target, true);
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+
+        private static string SafeName(string name)
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var chars = (name ?? string.Empty).Select(c => Array.IndexOf(invalid, c) >= 0 ? '_' : c).ToArray();
+            string result = new string(chars).Trim();
+            return result.Length == 0 ? "fichier" : result;
+        }
+
+        private static string UniqueTarget(string folder, string name)
+        {
+            string candidate = Path.Combine(folder, name);
+            string stem = Path.GetFileNameWithoutExtension(name);
+            string extension = Path.GetExtension(name);
+            int counter = 1;
+            while (File.Exists(candidate))
+            {
+                candidate = Path.Combine(folder, stem + " (" + counter + ")" + extension);
+                counter++;
+            }
+            return candidate;
         }
 
         private static T Arg<T>(JArray args, int index)

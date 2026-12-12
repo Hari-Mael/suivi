@@ -192,6 +192,19 @@ namespace SuiviDeClasse.Data
             }
         }
 
+        public string FinalFilePath(string id)
+        {
+            lock (gate)
+            {
+                string final = FinalPath(id);
+                if (!File.Exists(final))
+                {
+                    throw new FileNotFoundException("Fichier introuvable.");
+                }
+                return final;
+            }
+        }
+
         public long TotalBytes()
         {
             if (!Directory.Exists(root))

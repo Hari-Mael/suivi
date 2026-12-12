@@ -422,7 +422,7 @@ return new Blob([bytes],{type:c.mime||'application/octet-stream'});
 function downloadCourse(id){
 const c=(S.courses||[]).find(x=>x.id===id);
 if(!c)return;
-if(!c.data){if(isPhone()&&!(UI.localIds&&UI.localIds[c.id])){startPull(c);return}UI.msg='Téléchargement de ce fichier : prochaine étape (7c).';render();return}
+if(!c.data){if(isPhone()&&!(UI.localIds&&UI.localIds[c.id])){startPull(c);return}openStored(c,'export');return}
 const url=URL.createObjectURL(blobOf(c));
 const a=document.createElement('a');
 a.href=url;a.download=c.name;
@@ -493,6 +493,29 @@ window.suiviFileEvent=function(json){
   if(['coursimp','lecons','exercices','fiches_prep','fiches_rep'].indexOf(UI.view)>=0)render();
  }catch(err){}
 };
+function fileMime(c){
+ const m={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',mp4:'video/mp4',mov:'video/quicktime',avi:'video/x-msvideo',mkv:'video/x-matroska',webm:'video/webm',m4v:'video/x-m4v'};
+ return m[c.kind]||c.mime||'application/octet-stream';
+}
+async function openStored(c,mode){
+ try{
+  if(mode==='export'){
+   const r=await suiviCall('file.export',[c.id,c.name]);
+   UI.msg='Fichier enregistré : '+(r&&r.path?r.path:'Téléchargements');
+  }else if(!isPhone()&&c.kind==='pdf'){
+   if(UI.previewUrl&&UI.previewUrl.indexOf('blob:')===0)URL.revokeObjectURL(UI.previewUrl);
+   UI.previewId=c.id;
+   UI.previewUrl='https://fichiers.suivi.local/'+encodeURIComponent(c.id)+'?m='+encodeURIComponent(fileMime(c));
+   UI.msg='';
+  }else{
+   await suiviCall('file.open',[c.id,c.name,fileMime(c)]);
+   UI.msg='Ouvert avec l’application installée sur cet appareil.';
+  }
+ }catch(err){
+  UI.msg='Action impossible : '+(err&&err.message?err.message:'erreur');
+ }
+ render();
+}
 function fileStatusText(c){
  if(!isPhone())return 'Sur le PC';
  if(UI.localIds&&UI.localIds[c.id])return 'Sur ce téléphone';
@@ -1260,7 +1283,7 @@ if(a==='delcourse'){const id=b.dataset.id;(S.courses||[]).filter(c=>c.id===id&&c
 if(a==='addfiles'){pickFiles(false,files=>importCourses(files,UI.coursCat||'lecon',null));return}
 if(a==='adddir'){pickFiles(true,files=>importCourses(files,UI.coursCat||'lecon',null));return}
 if(a==='goimport'){UI.coursCat=b.dataset.cat;go('coursimp');return}
-if(a==='consult'){const c=(S.courses||[]).find(x=>x.id===b.dataset.id);if(!c)return;if(!c.data){if(isPhone()&&!(UI.localIds&&UI.localIds[c.id])){startPull(c);return}UI.msg='Aperçu de ce fichier : prochaine étape (7c).';render();return}if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewId=c.id;UI.previewUrl=URL.createObjectURL(blobOf(c));render();return}
+if(a==='consult'){const c=(S.courses||[]).find(x=>x.id===b.dataset.id);if(!c)return;if(!c.data){if(isPhone()&&!(UI.localIds&&UI.localIds[c.id])){startPull(c);return}openStored(c,'view');return}if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewId=c.id;UI.previewUrl=URL.createObjectURL(blobOf(c));render();return}
 if(a==='closeprev'){if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewUrl=null;UI.previewId=null;render();return}
 if(a==='editcourse'){UI.editId=b.dataset.id;render();return}
 if(a==='canceledit'){UI.editId=null;render();return}

@@ -29,6 +29,8 @@ namespace SuiviDeClasse.Host
         private SyncServer syncServer;
         private DiscoveryListener discovery;
         private readonly FileStore fileStore;
+        private CoreWebView2Environment webEnvironment;
+        private const string PreviewHost = "fichiers.suivi.local";
         private readonly BridgeHost bridge;
 
         public MainForm()
@@ -158,6 +160,7 @@ namespace SuiviDeClasse.Host
         {
             CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(
                 FixedRuntimeDirectory(), WebView2DataDirectory());
+            webEnvironment = environment;
             await webView.EnsureCoreWebView2Async(environment);
 
             CoreWebView2 core = webView.CoreWebView2;
@@ -173,15 +176,48 @@ namespace SuiviDeClasse.Host
 
             core.NavigationStarting += (sender, args) =>
             {
-                if (!args.Uri.StartsWith("https://" + AppHost + "/", StringComparison.OrdinalIgnoreCase))
+                if (!args.Uri.StartsWith("https://" + AppHost + "/", StringComparison.OrdinalIgnoreCase) &&
+                    !args.Uri.StartsWith("https://" + PreviewHost + "/", StringComparison.OrdinalIgnoreCase))
                 {
                     args.Cancel = true;
                 }
             };
             core.NewWindowRequested += (sender, args) => args.Handled = true;
             core.WebMessageReceived += OnWebMessageReceived;
+            core.AddWebResourceRequestedFilter("https://" + PreviewHost + "/*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += OnPreviewRequested;
 
             core.Navigate("https://" + AppHost + "/index.html");
+        }
+
+        private void OnPreviewRequested(object sender, CoreWebView2WebResourceRequestedEventArgs args)
+        {
+            try
+            {
+                var uri = new Uri(args.Request.Uri);
+                string id = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/'));
+                string mime = "application/octet-stream";
+                foreach (string pair in uri.Query.TrimStart('?').Split('&'))
+                {
+                    if (pair.StartsWith("m=", StringComparison.Ordinal))
+                    {
+                        string candidate = Uri.UnescapeDataString(pair.Substring(2));
+                        if (System.Text.RegularExpressions.Regex.IsMatch(candidate, "^[a-z0-9.+-]+/[a-z0-9.+-]+$"))
+                        {
+                            mime = candidate;
+                        }
+                    }
+                }
+
+                string path = fileStore.FinalFilePath(id);
+                FileStream stream = File.OpenRead(path);
+                string headers = "Content-Type: " + mime + "\r\nContent-Length: " + stream.Length + "\r\n";
+                args.Response = webEnvironment.CreateWebResourceResponse(stream, 200, "OK", headers);
+            }
+            catch (Exception)
+            {
+                args.Response = webEnvironment.CreateWebResourceResponse(null, 404, "Not Found", "");
+            }
         }
 
         private void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs args)

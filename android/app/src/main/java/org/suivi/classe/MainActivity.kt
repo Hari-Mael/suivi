@@ -2,6 +2,7 @@ package org.suivi.classe
 
 import android.annotation.SuppressLint
 import android.content.ContentValues
+import android.content.Intent
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -223,17 +224,19 @@ class MainActivity : ComponentActivity() {
                 val reply = try {
                     val msg = JSONObject(json)
                     val args = msg.getJSONArray("args")
-                    when (msg.getString("method")) {
-                        "file.begin" -> fileStore.begin(args.getString(0), args.getLong(1))
-                        "file.chunk" -> fileStore.chunk(args.getString(0), args.getInt(1), args.getString(2))
-                        "file.end" -> fileStore.end(args.getString(0), args.getLong(1))
-                        "file.abort" -> fileStore.abort(args.getString(0))
-                        "file.delete" -> fileStore.delete(args.getString(0))
-                        "file.pull" -> fileSync.pull(args.getString(0))
-                        "file.push" -> fileSync.push(args.getString(0))
+                    val result: Any? = when (msg.getString("method")) {
+                        "file.begin" -> { fileStore.begin(args.getString(0), args.getLong(1)); null }
+                        "file.chunk" -> { fileStore.chunk(args.getString(0), args.getInt(1), args.getString(2)); null }
+                        "file.end" -> { fileStore.end(args.getString(0), args.getLong(1)); null }
+                        "file.abort" -> { fileStore.abort(args.getString(0)); null }
+                        "file.delete" -> { fileStore.delete(args.getString(0)); null }
+                        "file.pull" -> { fileSync.pull(args.getString(0)); null }
+                        "file.push" -> { fileSync.push(args.getString(0)); null }
+                        "file.open" -> { openStored(args.getString(0), args.getString(1), args.getString(2)); null }
+                        "file.export" -> exportStored(args.getString(0), args.getString(1))
                         else -> throw IllegalArgumentException("Méthode inconnue")
                     }
-                    JSONObject().put("id", id).put("ok", true)
+                    JSONObject().put("id", id).put("ok", true).put("result", result ?: JSONObject.NULL)
                 } catch (e: Exception) {
                     JSONObject().put("id", id).put("ok", false).put("error", e.message ?: "Erreur")
                 }
@@ -241,6 +244,57 @@ class MainActivity : ComponentActivity() {
                     webView.evaluateJavascript("window.suiviReply($id, ${JSONObject.quote(reply.toString())});", null)
                 }
             }.start()
+        }
+
+        private fun safeName(name: String): String {
+            val cleaned = name.replace(Regex("[^A-Za-z0-9._()-]"), "_").trim()
+            return if (cleaned.isEmpty()) "fichier" else cleaned
+        }
+
+        private fun mimeOf(name: String): String {
+            val ext = name.substringAfterLast('.', "").lowercase()
+            return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+        }
+
+        private fun openStored(id: String, name: String, mime: String) {
+            val source = fileStore.finalFileOrThrow(id)
+            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            val target = File(dir, safeName(name))
+            source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output, 1024 * 1024) } }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", target)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (intent.resolveActivity(packageManager) == null) {
+                throw IllegalStateException("Aucune application installée pour ouvrir ce fichier.")
+            }
+            runOnUiThread { startActivity(intent) }
+        }
+
+        private fun exportStored(id: String, name: String): JSONObject {
+            val source = fileStore.finalFileOrThrow(id)
+            val safe = safeName(name)
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safe)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeOf(safe))
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Impossible de créer le fichier.")
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    source.inputStream().use { input -> input.copyTo(output, 1024 * 1024) }
+                }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                JSONObject().put("path", "Téléchargements/$safe")
+            } else {
+                val folder = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                val target = File(folder, safe)
+                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output, 1024 * 1024) } }
+                JSONObject().put("path", target.absolutePath)
+            }
         }
 
         @JavascriptInterface
