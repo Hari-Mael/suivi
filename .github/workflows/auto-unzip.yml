@@ -30,7 +30,13 @@ jobs:
             src="$tmp"
             real=()
             for e in "$tmp"/* "$tmp"/.[!.]*; do [ -e "$e" ] && real+=("$e"); done
-            if [ "${#real[@]}" -eq 1 ] && [ -d "${real[0]}" ]; then src="${real[0]}"; fi
+            if [ "${#real[@]}" -eq 1 ] && [ -d "${real[0]}" ]; then
+              name="$(basename "${real[0]}")"
+              case "$name" in
+                src|android|installer|tests|.github|docs) ;;
+                *) src="${real[0]}" ;;
+              esac
+            fi
             if [ -d "$src/.github/workflows" ]; then
               echo "::warning::Les workflows de $zip ne sont pas copiés (GitHub refuse cette modification) : à envoyer à la main."
             fi
