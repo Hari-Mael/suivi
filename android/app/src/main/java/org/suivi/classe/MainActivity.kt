@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
@@ -22,7 +24,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 private const val SHIM_JS = """
 (function () {
@@ -47,7 +52,18 @@ private const val SHIM_JS = """
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var recordDb: RecordDb
+    private lateinit var syncClient: SyncClient
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private val pendingConflicts = ConcurrentHashMap<String, SyncClient.Conflict>()
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val periodicSync = object : Runnable {
+        override fun run() {
+            if (syncClient.isPaired()) runSync()
+            handler.postDelayed(this, 60_000L)
+        }
+    }
 
     private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         filePathCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
@@ -61,6 +77,9 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        recordDb = RecordDb(this)
+        syncClient = SyncClient(recordDb)
 
         webView = WebView(this)
         setContentView(webView)
@@ -97,6 +116,58 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (syncClient.isPaired()) {
+            runSync()
+            handler.postDelayed(periodicSync, 60_000L)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(periodicSync)
+    }
+
+    private fun runSync() {
+        Thread {
+            val outcome = syncClient.sync()
+            runOnUiThread {
+                showStatus(outcome.message)
+                pendingConflicts.clear()
+                if (outcome.conflicts.isNotEmpty()) {
+                    val array = JSONArray()
+                    outcome.conflicts.forEach { c ->
+                        pendingConflicts["${c.type}|${c.id}"] = c
+                        array.put(JSONObject()
+                            .put("type", c.type)
+                            .put("id", c.id)
+                            .put("label", c.label)
+                            .put("theirs", shortText(c.theirsData))
+                            .put("mine", shortText(c.mine)))
+                    }
+                    webView.evaluateJavascript(
+                        "if(window.suiviSyncConflicts)window.suiviSyncConflicts(${JSONObject.quote(array.toString())});",
+                        null
+                    )
+                }
+                if (outcome.changed) webView.reload()
+            }
+        }.start()
+    }
+
+    private fun showStatus(message: String) {
+        webView.evaluateJavascript(
+            "if(window.suiviSyncStatus)window.suiviSyncStatus(${JSONObject.quote(message)});",
+            null
+        )
+    }
+
+    private fun shortText(text: String?): String {
+        if (text == null) return "supprimé"
+        return if (text.length > 160) text.substring(0, 160) + "…" else text
+    }
+
     private fun saveWithMediaStore(name: String, mime: String, bytes: ByteArray): String {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
@@ -120,6 +191,57 @@ class MainActivity : ComponentActivity() {
     }
 
     inner class AndroidBridge {
+
+        @JavascriptInterface
+        fun getKv(): String = recordDb.kvAllJson()
+
+        @JavascriptInterface
+        fun getRecords(): String = recordDb.activeRecordsJson()
+
+        @JavascriptInterface
+        fun post(json: String) {
+            val msg = JSONObject(json)
+            val args = msg.getJSONArray("args")
+            when (msg.getString("method")) {
+                "store.set" -> recordDb.kvSet(args.getString(0), args.getString(1))
+                "store.delete" -> recordDb.kvDelete(args.getString(0))
+                "records.apply" -> recordDb.applyLocal(args.getJSONArray(0))
+            }
+        }
+
+        @JavascriptInterface
+        fun isPaired(): Boolean = syncClient.isPaired()
+
+        @JavascriptInterface
+        fun syncNow() {
+            runOnUiThread { runSync() }
+        }
+
+        @JavascriptInterface
+        fun pairWithCode(code: String, host: String) {
+            Thread {
+                val message = syncClient.pairWithCode(code, host)
+                runOnUiThread {
+                    showStatus(message)
+                    if (syncClient.isPaired()) runSync()
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun unpair() {
+            syncClient.unpair()
+            runOnUiThread { showStatus("PC oublié.") }
+        }
+
+        @JavascriptInterface
+        fun resolveConflict(type: String, id: String, choice: String) {
+            val conflict = pendingConflicts.remove("$type|$id") ?: return
+            Thread {
+                syncClient.resolve(conflict, choice)
+                runOnUiThread { runSync() }
+            }.start()
+        }
 
         @JavascriptInterface
         fun saveFile(name: String, base64: String, mime: String) {

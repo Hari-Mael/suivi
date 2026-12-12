@@ -223,9 +223,10 @@ printHtmlFragment(parsed.body.innerHTML,css);
 }
 const CK='suivi.code';
 const KEY='suivi.v1';
-const SUIVI_NATIVE=!!(window.chrome&&window.chrome.webview);
+if(window.AndroidBridge){try{window.__suiviPreload=JSON.parse(AndroidBridge.getKv());window.__suiviRecords=JSON.parse(AndroidBridge.getRecords())}catch(e){}}
+const SUIVI_NATIVE=!!(window.chrome&&window.chrome.webview)||!!window.AndroidBridge;
 const suiviCache=Object.assign({},window.__suiviPreload||{});
-const suiviPost=(method,args)=>{try{window.chrome.webview.postMessage(JSON.stringify({id:0,method:method,args:args}))}catch(e){}};
+const suiviPost=(method,args)=>{try{if(window.AndroidBridge){AndroidBridge.post(JSON.stringify({method:method,args:args}));return}window.chrome.webview.postMessage(JSON.stringify({id:0,method:method,args:args}))}catch(e){}};
 const lsGet=k=>{
 if(Object.prototype.hasOwnProperty.call(suiviCache,k))return suiviCache[k];
 try{const v=localStorage.getItem(k);if(v!==null){suiviCache[k]=v;if(SUIVI_NATIVE)suiviPost('store.set',[k,v])}return v}catch(e){return null}
@@ -363,6 +364,27 @@ const sub=subjectsOfCycle(cy);
 if(Object.keys(sub).some(m=>NK(m)===NK(sn))){UI.msg='Cette matière existe déjà dans ce cycle.';render();return}
 sub[sn]=sc;save();UI.msg=OK;render();
 }
+function syncUI(){
+if(!window.AndroidBridge)return '<p class="lead">La synchronisation se fait depuis l’application installée sur le téléphone. Sur cet ordinateur, le menu Synchronisation affiche le code d’appairage.</p>';
+const msg=esc(UI.syncMsg||'');
+if(AndroidBridge.isPaired())return '<p class="lead">'+msg+'</p><div class="tools"><button class="btn pri" data-act="syncnow">Synchroniser maintenant</button><button class="btn" data-act="unpair">Oublier le PC</button></div>';
+return '<p class="lead">'+msg+'</p><p class="lead">Sur le PC, ouvre Synchronisation → Code d’appairage, puis saisis le code ici.</p><form data-form="pair" class="fg"><label>Code à 6 chiffres<input name="code" inputmode="numeric" maxlength="6" required></label><label>Adresse du PC (facultatif)<input name="host" placeholder="ex. 192.168.1.20"></label><button class="btn pri" type="submit">Appairer</button></form>';
+}
+window.suiviSyncStatus=function(text){UI.syncMsg=text;if(UI.view==='sync')render()};
+window.suiviSyncConflicts=function(json){
+ const list=JSON.parse(json);
+ let box=document.getElementById('syncConflicts');
+ if(box)box.remove();
+ if(!list.length)return;
+ box=document.createElement('div');box.id='syncConflicts';
+ box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px';
+ const items=list.map(function(c,k){
+  return '<div style="margin-bottom:12px;padding:12px;border:1px solid var(--line);border-radius:12px"><b>'+esc(c.label)+'</b><div style="color:var(--mut)">Sur le PC : '+esc(c.theirs)+'</div><div style="color:var(--mut)">Sur ce téléphone : '+esc(c.mine)+'</div><div class="tools"><button class="btn" data-conf="'+k+'" data-c="mine">Garder le téléphone</button><button class="btn pri" data-conf="'+k+'" data-c="theirs">Garder le PC</button></div></div>';
+ }).join('');
+ box.innerHTML='<div style="max-width:560px;width:100%;max-height:90vh;overflow:auto;background:var(--base);border:1px solid var(--line);border-radius:14px;padding:16px"><h2>Modifications en conflit</h2><p class="lead">La même fiche a été modifiée sur le PC et sur le téléphone. Choisis la version à garder.</p>'+items+'</div>';
+ document.body.appendChild(box);
+ box.addEventListener('click',function(e){const b=e.target.closest('[data-conf]');if(!b)return;const c=list[+b.dataset.conf];AndroidBridge.resolveConflict(c.type,c.id,b.dataset.c);box.remove()});
+};
 function themeUI(){
 const cur=(S&&S.theme)||'dark';
 const opts=[['dark','Sombre'],['light','Clair'],['system','Système (selon l’appareil)']];
@@ -401,9 +423,9 @@ const items=[
 {id:'docs',label:'Documents officiels',icon:'shield',children:[{id:'idcard',label:'Carte d’identité scolaire'},{id:'cert',label:'Certificat de scolarité'},{id:'stucard',label:'Carte élève'},{id:'tpl',label:'Modèles'}]},
 {id:'edt',label:'Emploi du temps',icon:'clock',children:[{id:'ttg',label:'Global'},{id:'ttl',label:'Par niveau'}]},
 {id:'cycles',label:'Cycle scolaire',icon:'doc',children:[{id:'cy0',label:'Préscolaire'},{id:'cy1',label:'Primaire'},{id:'cy2',label:'Collège'},{id:'cy3',label:'Lycée'}]},
-{id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Thème'},{id:'couleur',label:'Choisir le thème'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
+{id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Synchronisation'},{id:'sync',label:'Synchroniser avec le PC'},{h:'Thème'},{id:'couleur',label:'Choisir le thème'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
 ];
-const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',couleur:'Thème',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
+const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',couleur:'Thème',sync:'Synchronisation',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const UI={cls:ALL[0],view:'dash',sel:'',edit:'',isNew:false,date:today(),tri:'1',ph:'',msg:'',ptype:'liste',subj:'Mathématiques',nsub:'',addSubj:false,pall:false,tdoc:'idcard',tedit:'',fl:'',fc:'',fs:'level',dscope:'one'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -889,7 +911,7 @@ return '<div class="tools noprint"><select data-bind="ptype" aria-label="Documen
 },
 idcard(){return docUI('idcard')},
 cert(){return docUI('cert')},
-stucard(){return docUI('stucard')},couleur(){return themeUI()},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
+stucard(){return docUI('stucard')},couleur(){return themeUI()},sync(){return syncUI()},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
 tpl(){
 const doc=UI.tdoc,tl=tplList(doc),act=activeTpl(doc),cfg=DOCS[doc];
 const ed=UI.tedit?tl.find(x=>x.id===UI.tedit&&!x.def):null;
@@ -1041,6 +1063,8 @@ if(a==='new'){UI.isNew=true;go('fiche');return}
 if(a==='print'){printHtmlFragment($('view').innerHTML,'');return}
 if(a==='addsubj'){UI.addSubj=true;UI.msg='';render();return}
 if(a==='cancelsubj'){UI.addSubj=false;render();return}
+if(a==='syncnow'){AndroidBridge.syncNow();UI.syncMsg='Synchronisation en cours…';render();return}
+if(a==='unpair'){AndroidBridge.unpair();UI.syncMsg='PC oublié.';render();return}
 if(a==='theme'){S.theme=v;save();applyTheme();render();return}
 if(a==='addpar'){addParallel(Number(b.dataset.lv));return}
 if(a==='preset'){
@@ -1250,6 +1274,7 @@ view.addEventListener('submit',e=>{
 e.preventDefault();
 const d=Object.fromEntries(new FormData(e.target));
 const t=e.target.dataset.form;
+if(t==='pair'){AndroidBridge.pairWithCode(d.code||'',d.host||'');UI.syncMsg='Recherche du PC…';render();return}
 if(t==='cysubj'){addCycleSubject(e.target.dataset.cy,d.sname,d.scoef);return}
 if(t==='subj'){
 const sn=cleanName(d.sname),sc=Number(d.scoef);
