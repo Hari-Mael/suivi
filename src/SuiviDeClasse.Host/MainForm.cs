@@ -7,6 +7,11 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using SuiviDeClasse.Core.Rules;
 using SuiviDeClasse.Data;
+using SuiviDeClasse.Host.Sync;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace SuiviDeClasse.Host
 {
@@ -18,6 +23,10 @@ namespace SuiviDeClasse.Host
         private readonly SqliteStudentStore store;
         private readonly KeyValueStore keyValues;
         private readonly RecordStore recordStore;
+        private readonly DeviceStore devices;
+        private readonly PairingCode pairing = new PairingCode();
+        private readonly MenuStrip menu = new MenuStrip();
+        private SyncServer syncServer;
         private readonly BridgeHost bridge;
 
         public MainForm()
@@ -34,16 +43,92 @@ namespace SuiviDeClasse.Host
             store = new SqliteStudentStore(databasePath);
             keyValues = new KeyValueStore(databasePath);
             recordStore = new RecordStore(databasePath);
+            devices = new DeviceStore(databasePath);
             bridge = new BridgeHost(store, new StudentRules(), keyValues, recordStore);
 
             Controls.Add(webView);
-            Load += async (sender, args) => await InitializeSafelyAsync();
+            BuildMenu();
+            Controls.Add(menu);
+            MainMenuStrip = menu;
+            Load += async (sender, args) =>
+            {
+                StartSync();
+                await InitializeSafelyAsync();
+            };
             FormClosed += (sender, args) =>
             {
                 store.Dispose();
                 keyValues.Dispose();
                 recordStore.Dispose();
+                if (syncServer != null) syncServer.Stop();
+                devices.Dispose();
             };
+        }
+
+        private void BuildMenu()
+        {
+            var syncMenu = new ToolStripMenuItem("Synchronisation");
+            syncMenu.DropDownItems.Add(new ToolStripMenuItem("Code d'appairage…", null, (sender, args) => ShowPairingCode()));
+            syncMenu.DropDownItems.Add(new ToolStripMenuItem("Appareils appairés…", null, (sender, args) => ShowDevices()));
+            menu.Items.Add(syncMenu);
+        }
+
+        private void StartSync()
+        {
+            try
+            {
+                syncServer = new SyncServer(SyncServer.DefaultPort, devices, pairing, Environment.MachineName);
+                syncServer.Start();
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(
+                    "Synchronisation indisponible : " + error.Message + "\n\n" +
+                    "Le port " + SyncServer.DefaultPort + " est peut-être déjà utilisé. " +
+                    "Le reste de l'application fonctionne normalement.",
+                    "Suivi de classe", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private static string LocalAddresses()
+        {
+            var addresses = new List<string>();
+            foreach (NetworkInterface network in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (network.OperationalStatus != OperationalStatus.Up || network.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+                foreach (UnicastIPAddressInformation address in network.GetIPProperties().UnicastAddresses)
+                {
+                    if (address.Address.AddressFamily == AddressFamily.InterNetwork)
+                    {
+                        addresses.Add(address.Address.ToString());
+                    }
+                }
+            }
+            return addresses.Count == 0 ? "adresse introuvable" : string.Join(" ou ", addresses);
+        }
+
+        private void ShowPairingCode()
+        {
+            string port = SyncServer.DefaultPort.ToString();
+            MessageBox.Show(
+                "Code d'appairage : " + pairing.Current + "\n\n" +
+                "Valable jusqu'à " + pairing.ExpiresAt.ToLocalTime().ToString("HH:mm") + ".\n" +
+                "Adresse de cet ordinateur : " + LocalAddresses() + " (port " + port + ").\n\n" +
+                "Le téléphone doit être sur le même wifi.",
+                "Code d'appairage", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void ShowDevices()
+        {
+            List<DeviceInfo> list = devices.List();
+            string text = list.Count == 0
+                ? "Aucun appareil appairé."
+                : string.Join("\n", list.Select(d => d.Name + " (dernière connexion : " +
+                    DateTimeOffset.FromUnixTimeMilliseconds(d.LastSeen).ToLocalTime().ToString("dd/MM/yyyy HH:mm") + ")"));
+            MessageBox.Show(text, "Appareils appairés", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private async Task InitializeSafelyAsync()
