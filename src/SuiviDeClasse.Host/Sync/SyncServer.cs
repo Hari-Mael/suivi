@@ -21,11 +21,13 @@ namespace SuiviDeClasse.Host.Sync
         private readonly DeviceStore devices;
         private readonly PairingCode pairing;
         private readonly RecordStore records;
+        private readonly FileStore files;
         private readonly string serverName;
         private volatile bool running;
 
-        public SyncServer(int port, DeviceStore devices, PairingCode pairing, RecordStore records, string serverName)
+        public SyncServer(int port, DeviceStore devices, PairingCode pairing, RecordStore records, FileStore files, string serverName)
         {
+            this.files = files ?? throw new ArgumentNullException(nameof(files));
             this.records = records ?? throw new ArgumentNullException(nameof(records));
             this.devices = devices ?? throw new ArgumentNullException(nameof(devices));
             this.pairing = pairing ?? throw new ArgumentNullException(nameof(pairing));
@@ -164,7 +166,90 @@ namespace SuiviDeClasse.Host.Sync
                 return Reply.Ok(new { envelope = SyncCrypto.Seal(token, JsonConvert.SerializeObject(result)) });
             }
 
+            string pathOnly = request.Path.Split('?')[0];
+            if (pathOnly.StartsWith("/file/"))
+            {
+                string token = BearerToken(request);
+                if (token == null || !devices.Touch(DeviceStore.HashToken(token)))
+                {
+                    return Reply.Of(401, new { error = "non_appaire" });
+                }
+
+                string fileId = Query(request, "id");
+                if (string.IsNullOrEmpty(fileId))
+                {
+                    return Reply.Of(400, new { error = "identifiant" });
+                }
+
+                if (request.Method == "GET" && pathOnly == "/file/status")
+                {
+                    bool complete;
+                    long bytes;
+                    files.Status(fileId, out complete, out bytes);
+                    return Reply.Ok(new { envelope = SyncCrypto.Seal(token, JsonConvert.SerializeObject(new { complete = complete, bytes = bytes })) });
+                }
+
+                if (request.Method == "GET" && pathOnly == "/file/chunk")
+                {
+                    int index = int.Parse(Query(request, "index"));
+                    string data = files.ReadChunkBase64(fileId, index);
+                    return Reply.Ok(new { envelope = SyncCrypto.Seal(token, JsonConvert.SerializeObject(new { d = data })) });
+                }
+
+                if (request.Method == "POST" && pathOnly == "/file/begin")
+                {
+                    long size = long.Parse(Query(request, "size"));
+                    files.Resume(fileId, size);
+                    return Reply.Ok(new { ok = true });
+                }
+
+                if (request.Method == "POST" && pathOnly == "/file/chunk")
+                {
+                    int index = int.Parse(Query(request, "index"));
+                    string plain = SyncCrypto.Open(token, request.Body);
+                    if (plain == null)
+                    {
+                        return Reply.Of(400, new { error = "chiffrement" });
+                    }
+                    ChunkBody body = JsonConvert.DeserializeObject<ChunkBody>(plain);
+                    files.Chunk(fileId, index, body.D);
+                    return Reply.Ok(new { ok = true });
+                }
+
+                if (request.Method == "POST" && pathOnly == "/file/end")
+                {
+                    long size = long.Parse(Query(request, "size"));
+                    files.End(fileId, size);
+                    return Reply.Ok(new { ok = true });
+                }
+
+                return Reply.Of(404, new { error = "introuvable" });
+            }
+
             return Reply.Of(404, new { error = "introuvable" });
+        }
+
+        private static string Query(HttpRequest request, string key)
+        {
+            int q = request.Path.IndexOf('?');
+            if (q < 0)
+            {
+                return null;
+            }
+            foreach (string pair in request.Path.Substring(q + 1).Split('&'))
+            {
+                int eq = pair.IndexOf('=');
+                if (eq > 0 && pair.Substring(0, eq) == key)
+                {
+                    return Uri.UnescapeDataString(pair.Substring(eq + 1));
+                }
+            }
+            return null;
+        }
+
+        private sealed class ChunkBody
+        {
+            [JsonProperty("d")] public string D { get; set; }
         }
 
         private static string BearerToken(HttpRequest request)

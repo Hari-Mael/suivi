@@ -81,7 +81,7 @@ namespace SuiviDeClasse.Host
         {
             try
             {
-                syncServer = new SyncServer(SyncServer.DefaultPort, devices, pairing, recordStore, Environment.MachineName);
+                syncServer = new SyncServer(SyncServer.DefaultPort, devices, pairing, recordStore, fileStore, Environment.MachineName);
                 syncServer.Start();
                 discovery = new DiscoveryListener(Environment.MachineName, SyncServer.DefaultPort);
                 discovery.Start();

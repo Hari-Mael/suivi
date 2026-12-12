@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var recordDb: RecordDb
     private lateinit var syncClient: SyncClient
     private lateinit var fileStore: FileStore
+    private lateinit var fileSync: FileSync
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val pendingConflicts = ConcurrentHashMap<String, SyncClient.Conflict>()
     private val handler = Handler(Looper.getMainLooper())
@@ -82,6 +83,11 @@ class MainActivity : ComponentActivity() {
         recordDb = RecordDb(this)
         syncClient = SyncClient(recordDb)
         fileStore = FileStore(File(filesDir, "cours"), 4L * 1024 * 1024 * 1024)
+        fileSync = FileSync(recordDb, fileStore) { json ->
+            runOnUiThread {
+                webView.evaluateJavascript("window.suiviFileEvent(${JSONObject.quote(json)});", null)
+            }
+        }
 
         webView = WebView(this)
         setContentView(webView)
@@ -223,6 +229,8 @@ class MainActivity : ComponentActivity() {
                         "file.end" -> fileStore.end(args.getString(0), args.getLong(1))
                         "file.abort" -> fileStore.abort(args.getString(0))
                         "file.delete" -> fileStore.delete(args.getString(0))
+                        "file.pull" -> fileSync.pull(args.getString(0))
+                        "file.push" -> fileSync.push(args.getString(0))
                         else -> throw IllegalArgumentException("Méthode inconnue")
                     }
                     JSONObject().put("id", id).put("ok", true)

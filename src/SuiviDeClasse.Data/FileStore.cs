@@ -23,6 +23,40 @@ namespace SuiviDeClasse.Data
 
         public void Begin(string id, long size)
         {
+            Reserve(size);
+            lock (gate)
+            {
+                string part = PartPath(id);
+                if (File.Exists(part))
+                {
+                    File.Delete(part);
+                }
+                using (File.Create(part))
+                {
+                }
+            }
+        }
+
+        public void Resume(string id, long size)
+        {
+            if (size < 0 || size > MaxFileBytes)
+            {
+                throw new ArgumentException("Fichier trop volumineux (200 Mo maximum).");
+            }
+            lock (gate)
+            {
+                string part = PartPath(id);
+                if (!File.Exists(part) && !File.Exists(FinalPath(id)))
+                {
+                    using (File.Create(part))
+                    {
+                    }
+                }
+            }
+        }
+
+        public void Reserve(long size)
+        {
             if (size < 0 || size > MaxFileBytes)
             {
                 throw new ArgumentException("Fichier trop volumineux (200 Mo maximum).");
@@ -32,14 +66,6 @@ namespace SuiviDeClasse.Data
                 if (TotalBytes() + size > quotaBytes)
                 {
                     throw new InvalidOperationException("Limite de stockage atteinte.");
-                }
-                string part = PartPath(id);
-                if (File.Exists(part))
-                {
-                    File.Delete(part);
-                }
-                using (File.Create(part))
-                {
                 }
             }
         }
@@ -107,8 +133,71 @@ namespace SuiviDeClasse.Data
             }
         }
 
+        public bool HasFinal(string id)
+        {
+            lock (gate)
+            {
+                return File.Exists(FinalPath(id));
+            }
+        }
+
+        public void Status(string id, out bool complete, out long bytes)
+        {
+            lock (gate)
+            {
+                string final = FinalPath(id);
+                if (File.Exists(final))
+                {
+                    complete = true;
+                    bytes = new FileInfo(final).Length;
+                    return;
+                }
+                string part = PartPath(id);
+                complete = false;
+                bytes = File.Exists(part) ? new FileInfo(part).Length : 0;
+            }
+        }
+
+        public string ReadChunkBase64(string id, int index)
+        {
+            lock (gate)
+            {
+                string final = FinalPath(id);
+                if (!File.Exists(final))
+                {
+                    throw new FileNotFoundException("Fichier introuvable.");
+                }
+                using (var stream = new FileStream(final, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    long position = (long)index * ChunkBytes;
+                    if (index < 0 || position >= stream.Length)
+                    {
+                        throw new ArgumentOutOfRangeException(nameof(index));
+                    }
+                    stream.Seek(position, SeekOrigin.Begin);
+                    int length = (int)Math.Min(ChunkBytes, stream.Length - position);
+                    byte[] buffer = new byte[length];
+                    int read = 0;
+                    while (read < length)
+                    {
+                        int n = stream.Read(buffer, read, length - read);
+                        if (n == 0)
+                        {
+                            break;
+                        }
+                        read += n;
+                    }
+                    return Convert.ToBase64String(buffer, 0, read);
+                }
+            }
+        }
+
         public long TotalBytes()
         {
+            if (!Directory.Exists(root))
+            {
+                return 0;
+            }
             return Directory.GetFiles(root, "*.bin").Sum(f => new FileInfo(f).Length);
         }
 
