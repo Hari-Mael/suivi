@@ -15,16 +15,18 @@ namespace SuiviDeClasse.Host.Sync
     {
         public const int DefaultPort = 8765;
         private const int MaxHeaderBytes = 16 * 1024;
-        private const int MaxBodyBytes = 64 * 1024;
+        private const int MaxBodyBytes = 16 * 1024 * 1024;
 
         private readonly TcpListener listener;
         private readonly DeviceStore devices;
         private readonly PairingCode pairing;
+        private readonly RecordStore records;
         private readonly string serverName;
         private volatile bool running;
 
-        public SyncServer(int port, DeviceStore devices, PairingCode pairing, string serverName)
+        public SyncServer(int port, DeviceStore devices, PairingCode pairing, RecordStore records, string serverName)
         {
+            this.records = records ?? throw new ArgumentNullException(nameof(records));
             this.devices = devices ?? throw new ArgumentNullException(nameof(devices));
             this.pairing = pairing ?? throw new ArgumentNullException(nameof(pairing));
             this.serverName = string.IsNullOrWhiteSpace(serverName) ? "Ordinateur" : serverName;
@@ -79,8 +81,8 @@ namespace SuiviDeClasse.Host.Sync
             {
                 try
                 {
-                    client.ReceiveTimeout = 5000;
-                    client.SendTimeout = 5000;
+                    client.ReceiveTimeout = 30000;
+                    client.SendTimeout = 30000;
                     NetworkStream stream = client.GetStream();
 
                     HttpRequest request;
@@ -141,6 +143,25 @@ namespace SuiviDeClasse.Host.Sync
                     return Reply.Ok(new { ok = true, name = serverName });
                 }
                 return Reply.Of(401, new { error = "non_appaire" });
+            }
+
+            if (request.Method == "POST" && request.Path == "/sync")
+            {
+                string token = BearerToken(request);
+                if (token == null || !devices.Touch(DeviceStore.HashToken(token)))
+                {
+                    return Reply.Of(401, new { error = "non_appaire" });
+                }
+
+                string plain = SyncCrypto.Open(token, request.Body);
+                if (plain == null)
+                {
+                    return Reply.Of(400, new { error = "chiffrement" });
+                }
+
+                SyncRequest sync = JsonConvert.DeserializeObject<SyncRequest>(plain);
+                SyncResponse result = records.Synchronize(sync.Since, sync.Push);
+                return Reply.Ok(new { envelope = SyncCrypto.Seal(token, JsonConvert.SerializeObject(result)) });
             }
 
             return Reply.Of(404, new { error = "introuvable" });

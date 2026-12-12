@@ -27,6 +27,7 @@ namespace SuiviDeClasse.Host
         private readonly PairingCode pairing = new PairingCode();
         private readonly MenuStrip menu = new MenuStrip();
         private SyncServer syncServer;
+        private DiscoveryListener discovery;
         private readonly BridgeHost bridge;
 
         public MainForm()
@@ -61,6 +62,7 @@ namespace SuiviDeClasse.Host
                 keyValues.Dispose();
                 recordStore.Dispose();
                 if (syncServer != null) syncServer.Stop();
+                if (discovery != null) discovery.Stop();
                 devices.Dispose();
             };
         }
@@ -77,8 +79,10 @@ namespace SuiviDeClasse.Host
         {
             try
             {
-                syncServer = new SyncServer(SyncServer.DefaultPort, devices, pairing, Environment.MachineName);
+                syncServer = new SyncServer(SyncServer.DefaultPort, devices, pairing, recordStore, Environment.MachineName);
                 syncServer.Start();
+                discovery = new DiscoveryListener(Environment.MachineName, SyncServer.DefaultPort);
+                discovery.Start();
             }
             catch (Exception error)
             {
