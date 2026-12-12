@@ -18,14 +18,16 @@ namespace SuiviDeClasse.Host
         private readonly StudentService students;
         private readonly KeyValueStore keyValues;
         private readonly RecordStore records;
+        private readonly FileStore files;
         private readonly Dictionary<string, Func<JArray, object>> routes;
 
-        public BridgeHost(IStudentStore store, StudentRules rules, KeyValueStore keyValues, RecordStore records)
+        public BridgeHost(IStudentStore store, StudentRules rules, KeyValueStore keyValues, RecordStore records, FileStore files)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             this.keyValues = keyValues ?? throw new ArgumentNullException(nameof(keyValues));
             this.records = records ?? throw new ArgumentNullException(nameof(records));
+            this.files = files ?? throw new ArgumentNullException(nameof(files));
             students = new StudentService(store, rules);
 
             routes = new Dictionary<string, Func<JArray, object>>
@@ -40,6 +42,11 @@ namespace SuiviDeClasse.Host
                     Arg<string>(args, 1),
                     Arg<List<string>>(args, 2)) },
                 { "records.apply", args => { records.Apply(Arg<List<RecordOp>>(args, 0)); return null; } },
+                { "file.begin", args => { files.Begin(Arg<string>(args, 0), Arg<long>(args, 1)); return null; } },
+                { "file.chunk", args => { files.Chunk(Arg<string>(args, 0), Arg<int>(args, 1), Arg<string>(args, 2)); return null; } },
+                { "file.end", args => { files.End(Arg<string>(args, 0), Arg<long>(args, 1)); return null; } },
+                { "file.abort", args => { files.Abort(Arg<string>(args, 0)); return null; } },
+                { "file.delete", args => { files.Delete(Arg<string>(args, 0)); return null; } },
                 { "store.set", args => { keyValues.Set(Arg<string>(args, 0), Arg<string>(args, 1)); return null; } },
                 { "store.delete", args => { keyValues.Delete(Arg<string>(args, 0)); return null; } },
                 { "limits.status", args => LimitStatus(Arg<string>(args, 0)) },

@@ -28,6 +28,7 @@ namespace SuiviDeClasse.Host
         private readonly MenuStrip menu = new MenuStrip();
         private SyncServer syncServer;
         private DiscoveryListener discovery;
+        private readonly FileStore fileStore;
         private readonly BridgeHost bridge;
 
         public MainForm()
@@ -45,7 +46,8 @@ namespace SuiviDeClasse.Host
             keyValues = new KeyValueStore(databasePath);
             recordStore = new RecordStore(databasePath);
             devices = new DeviceStore(databasePath);
-            bridge = new BridgeHost(store, new StudentRules(), keyValues, recordStore);
+            fileStore = new FileStore(Path.Combine(dataDirectory, "cours"), long.MaxValue);
+            bridge = new BridgeHost(store, new StudentRules(), keyValues, recordStore, fileStore);
 
             Controls.Add(webView);
             BuildMenu();

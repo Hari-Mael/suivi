@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var recordDb: RecordDb
     private lateinit var syncClient: SyncClient
+    private lateinit var fileStore: FileStore
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val pendingConflicts = ConcurrentHashMap<String, SyncClient.Conflict>()
     private val handler = Handler(Looper.getMainLooper())
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
 
         recordDb = RecordDb(this)
         syncClient = SyncClient(recordDb)
+        fileStore = FileStore(File(filesDir, "cours"), 4L * 1024 * 1024 * 1024)
 
         webView = WebView(this)
         setContentView(webView)
@@ -207,6 +209,30 @@ class MainActivity : ComponentActivity() {
                 "store.delete" -> recordDb.kvDelete(args.getString(0))
                 "records.apply" -> recordDb.applyLocal(args.getJSONArray(0))
             }
+        }
+
+        @JavascriptInterface
+        fun call(id: Int, json: String) {
+            Thread {
+                val reply = try {
+                    val msg = JSONObject(json)
+                    val args = msg.getJSONArray("args")
+                    when (msg.getString("method")) {
+                        "file.begin" -> fileStore.begin(args.getString(0), args.getLong(1))
+                        "file.chunk" -> fileStore.chunk(args.getString(0), args.getInt(1), args.getString(2))
+                        "file.end" -> fileStore.end(args.getString(0), args.getLong(1))
+                        "file.abort" -> fileStore.abort(args.getString(0))
+                        "file.delete" -> fileStore.delete(args.getString(0))
+                        else -> throw IllegalArgumentException("Méthode inconnue")
+                    }
+                    JSONObject().put("id", id).put("ok", true)
+                } catch (e: Exception) {
+                    JSONObject().put("id", id).put("ok", false).put("error", e.message ?: "Erreur")
+                }
+                runOnUiThread {
+                    webView.evaluateJavascript("window.suiviReply($id, ${JSONObject.quote(reply.toString())});", null)
+                }
+            }.start()
         }
 
         @JavascriptInterface

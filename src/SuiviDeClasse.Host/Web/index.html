@@ -225,6 +225,29 @@ const CK='suivi.code';
 const KEY='suivi.v1';
 if(window.AndroidBridge){try{window.__suiviPreload=JSON.parse(AndroidBridge.getKv());window.__suiviRecords=JSON.parse(AndroidBridge.getRecords())}catch(e){}}
 const SUIVI_NATIVE=!!(window.chrome&&window.chrome.webview)||!!window.AndroidBridge;
+const FILE_MAX=200*1024*1024;
+const PHONE_QUOTA=4*1024*1024*1024;
+const COPY_CHUNK=1024*1024;
+let callSeq=1;
+const pendingCalls={};
+function suiviReceive(id,reply){
+ const p=pendingCalls[id];
+ if(!p)return;
+ delete pendingCalls[id];
+ if(reply&&reply.ok)p.resolve(reply.result);else p.reject(new Error((reply&&reply.error)||'Erreur'));
+}
+window.suiviReply=function(id,json){try{suiviReceive(Number(id),JSON.parse(json))}catch(e){}};
+if(window.chrome&&window.chrome.webview){window.chrome.webview.addEventListener('message',function(e){const r=e.data;if(r&&r.id&&typeof r.ok!=='undefined')suiviReceive(r.id,r)})}
+function suiviCall(method,args){
+ return new Promise(function(resolve,reject){
+  const id=callSeq++;
+  pendingCalls[id]={resolve:resolve,reject:reject};
+  try{
+   if(window.AndroidBridge)AndroidBridge.call(id,JSON.stringify({method:method,args:args||[]}));
+   else window.chrome.webview.postMessage(JSON.stringify({id:id,method:method,args:args||[]}));
+  }catch(err){delete pendingCalls[id];reject(err)}
+ });
+}
 const suiviCache=Object.assign({},window.__suiviPreload||{});
 const suiviPost=(method,args)=>{try{if(window.AndroidBridge){AndroidBridge.post(JSON.stringify({method:method,args:args}));return}window.chrome.webview.postMessage(JSON.stringify({id:0,method:method,args:args}))}catch(e){}};
 const lsGet=k=>{
@@ -399,6 +422,7 @@ return new Blob([bytes],{type:c.mime||'application/octet-stream'});
 function downloadCourse(id){
 const c=(S.courses||[]).find(x=>x.id===id);
 if(!c)return;
+if(!c.data){UI.msg='Téléchargement de ce fichier : prochaine étape (7c).';render();return}
 const url=URL.createObjectURL(blobOf(c));
 const a=document.createElement('a');
 a.href=url;a.download=c.name;
@@ -450,34 +474,71 @@ const cat=UI.coursCat||'lecon';
 const opts=Object.keys(CAT_LABEL).filter(k=>k!=='corrige').map(k=>'<option value="'+k+'"'+(k===cat?' selected':'')+'>'+CAT_LABEL[k]+'</option>').join('');
 const accept='.pdf,.doc,.docx,.ppt,.pptx';
 const all=(S.courses||[]).filter(c=>catOf(c)!=='corrige');
-return '<div class="fg"><label>Type de document<select data-bind="coursecat">'+opts+'</select></label><div class="tools"><button class="btn pri" data-act="addfiles">Ajouter des fichiers</button><button class="btn" data-act="adddir">Ajouter un dossier</button></div></div><p class="lead" role="status">'+esc(UI.msg||'')+'</p>'+coursPreviewUI()+editFormUI()+courseTable(all,true)+(all.length?'':'<p class="lead">Aucun support importé.</p>');
+return '<div class="fg"><label>Type de document<select data-bind="coursecat">'+opts+'</select></label><div class="tools"><button class="btn pri" data-act="addfiles">Ajouter des fichiers</button><button class="btn" data-act="adddir">Ajouter un dossier</button></div></div>'+(UI.importing?'<div class="tools"><button class="btn dng" data-act="cancelimport">Annuler l’import</button></div><p id="copyProgress" class="lead" role="status">'+esc(progressText())+'</p>':'')+'<p class="lead" role="status">'+esc(UI.msg||'')+'</p>'+coursPreviewUI()+editFormUI()+courseTable(all,true)+(all.length?'':'<p class="lead">Aucun support importé.</p>');
 }
-function importCourses(files,cat,parent){
-const list=Array.from(files||[]);
-const allowed=/\.(pdf|docx?|pptx?)$/i;
-const maxBytes=5*1024*1024;
-const ok=list.filter(f=>allowed.test(f.name)&&f.size<=maxBytes);
-const badType=list.filter(f=>!allowed.test(f.name)).length;
-const tooBig=list.filter(f=>allowed.test(f.name)&&f.size>maxBytes).length;
-if(cat==='corrige'&&!parent){UI.msg='Choisis d’abord un exercice.';render();return}
-if(!ok.length){UI.msg=list.length?'Aucun fichier valide (PDF, Word ou PowerPoint, 5 Mo maximum).':'Aucun fichier choisi.';render();return}
-let done=0;
-ok.forEach(f=>{
- const reader=new FileReader();
- reader.onload=()=>{
-  S.courses=S.courses||[];
-  const item={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:f.name,kind:f.name.split('.').pop().toLowerCase(),mime:f.type||'application/octet-stream',size:f.size,data:reader.result,added:today(),cat:cat||'lecon'};
-  if(cat==='corrige')item.parent=parent;
-  S.courses.push(item);
-  done++;
-  if(done===ok.length){
-   save();
-   UI.msg=ok.length+' fichier(s) ajouté(s)'+(badType?' · '+badType+' ignoré(s) (format non pris en charge)':'')+(tooBig?' · '+tooBig+' trop volumineux (5 Mo maximum)':'');
-   render();
+function bytesToB64(buf){
+ const u=new Uint8Array(buf);let out='';const step=0x8000;
+ for(let i=0;i<u.length;i+=step)out+=String.fromCharCode.apply(null,u.subarray(i,i+step));
+ return btoa(out);
+}
+function isPhone(){return !!window.AndroidBridge}
+function storedBytes(){return (S.courses||[]).filter(c=>c.stored).reduce((a,c)=>a+(c.size||0),0)}
+function progressText(){
+ const p=UI.progress;if(!p)return '';
+ const pct=p.total?Math.floor(p.done*100/p.total):0;
+ return 'Copie de '+p.name+' : '+Math.round(p.done/1048576)+' Mo sur '+Math.round(p.total/1048576)+' Mo ('+pct+' %)';
+}
+function refreshProgress(){const el=document.getElementById('copyProgress');if(el)el.textContent=progressText()}
+async function copyOne(f,cat,parent){
+ const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ UI.progress={name:f.name,done:0,total:f.size};
+ render();
+ await suiviCall('file.begin',[id,f.size]);
+ let offset=0,index=0;
+ try{
+  while(offset<f.size){
+   if(UI.cancelImport)throw new Error('annule');
+   const buf=await f.slice(offset,offset+COPY_CHUNK).arrayBuffer();
+   await suiviCall('file.chunk',[id,index,bytesToB64(buf)]);
+   offset+=buf.byteLength;index++;
+   UI.progress.done=offset;
+   refreshProgress();
+   await new Promise(function(r){setTimeout(r,0)});
   }
- };
- reader.readAsDataURL(f);
-});
+  await suiviCall('file.end',[id,f.size]);
+ }catch(err){
+  try{await suiviCall('file.abort',[id])}catch(e){}
+  UI.progress=null;
+  throw err;
+ }
+ const item={id:id,name:f.name,kind:f.name.split('.').pop().toLowerCase(),mime:f.type||'application/octet-stream',size:f.size,added:today(),cat:cat||'lecon',stored:true};
+ if(cat==='corrige')item.parent=parent;
+ S.courses=S.courses||[];
+ S.courses.push(item);
+ UI.progress=null;
+ save();
+}
+async function importCourses(files,cat,parent){
+ const list=Array.from(files||[]);
+ let badType=0,tooBig=0;
+ const okFiles=list.filter(function(f){
+  if(!/\.(pdf|docx?|pptx?)$/i.test(f.name)){badType++;return false}
+  if(f.size>FILE_MAX){tooBig++;return false}
+  return true;
+ });
+ if(cat==='corrige'&&!parent){UI.msg='Choisis d’abord un exercice.';render();return}
+ if(!okFiles.length){UI.msg=list.length?'Aucun fichier valide (PDF, Word ou PowerPoint, 200 Mo maximum).':'Aucun fichier choisi.';render();return}
+ UI.importing=true;UI.cancelImport=false;
+ let added=0,stopped='';
+ for(const f of okFiles){
+  if(UI.cancelImport){stopped='Import annulé.';break}
+  if(isPhone()&&storedBytes()+f.size>PHONE_QUOTA){stopped='limite de stockage de 4 Go atteinte : '+f.name+' n’a pas été copié. Supprime des fichiers pour libérer de la place.';break}
+  try{await copyOne(f,cat,parent);added++}
+  catch(err){stopped=err&&err.message==='annule'?'Import annulé.':'erreur pendant la copie de '+f.name+' ('+(err&&err.message?err.message:'inconnue')+')';break}
+ }
+ UI.importing=false;UI.progress=null;
+ UI.msg=added+' fichier(s) ajouté(s)'+(badType?' · '+badType+' ignoré(s) (format non pris en charge)':'')+(tooBig?' · '+tooBig+' trop volumineux (200 Mo maximum)':'')+(stopped?' · '+stopped:'');
+ render();
 }
 function expDocsUI(){
 const list=S.courses||[];
@@ -1166,15 +1227,16 @@ if(a==='cancelsubj'){UI.addSubj=false;render();return}
 if(a==='syncnow'){AndroidBridge.syncNow();UI.syncMsg='Synchronisation en cours…';render();return}
 if(a==='unpair'){AndroidBridge.unpair();UI.syncMsg='PC oublié.';render();return}
 if(a==='dlcourse'){downloadCourse(b.dataset.id);return}
-if(a==='delcourse'){const id=b.dataset.id;S.courses=(S.courses||[]).filter(c=>c.id!==id&&c.parent!==id);if(UI.previewId===id)UI.previewId=null;UI.previewUrl=null;save();render();return}
+if(a==='delcourse'){const id=b.dataset.id;(S.courses||[]).filter(c=>c.id===id&&c.stored).forEach(c=>{suiviCall('file.delete',[c.id]).catch(function(){})});S.courses=(S.courses||[]).filter(c=>c.id!==id&&c.parent!==id);if(UI.previewId===id)UI.previewId=null;UI.previewUrl=null;save();render();return}
 if(a==='addfiles'){pickFiles(false,files=>importCourses(files,UI.coursCat||'lecon',null));return}
 if(a==='adddir'){pickFiles(true,files=>importCourses(files,UI.coursCat||'lecon',null));return}
 if(a==='goimport'){UI.coursCat=b.dataset.cat;go('coursimp');return}
-if(a==='consult'){const c=(S.courses||[]).find(x=>x.id===b.dataset.id);if(!c)return;if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewId=c.id;UI.previewUrl=URL.createObjectURL(blobOf(c));render();return}
+if(a==='consult'){const c=(S.courses||[]).find(x=>x.id===b.dataset.id);if(!c)return;if(!c.data){UI.msg='Aperçu de ce fichier : prochaine étape (7c).';render();return}if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewId=c.id;UI.previewUrl=URL.createObjectURL(blobOf(c));render();return}
 if(a==='closeprev'){if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewUrl=null;UI.previewId=null;render();return}
 if(a==='editcourse'){UI.editId=b.dataset.id;render();return}
 if(a==='canceledit'){UI.editId=null;render();return}
 if(a==='addcorr'){const parentId=b.dataset.id;pickFiles(false,files=>importCourses(files,'corrige',parentId));return}
+if(a==='cancelimport'){UI.cancelImport=true;render();return}
 if(a==='theme'){S.theme=v;save();applyTheme();render();return}
 if(a==='addpar'){addParallel(Number(b.dataset.lv));return}
 if(a==='preset'){
