@@ -387,28 +387,92 @@ window.suiviSyncConflicts=function(json){
  document.body.appendChild(box);
  box.addEventListener('click',function(e){const b=e.target.closest('[data-conf]');if(!b)return;const c=list[+b.dataset.conf];AndroidBridge.resolveConflict(c.type,c.id,b.dataset.c);box.remove()});
 };
-function coursUI(){
-const list=(S.courses||[]).map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(String(c.kind).toUpperCase())+'</td><td>'+Math.round(c.size/1024)+' Ko</td><td><button class="btn dng" data-act="delcourse" data-id="'+esc(c.id)+'">Supprimer</button></td></tr>').join('');
-return '<form data-form="course" class="fg"><label>Supports de cours (PDF, Word, PowerPoint — 5 Mo maximum par fichier)<input name="file" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label><div class="tools"><button class="btn pri" type="submit">Importer</button></div></form><p class="lead" role="status">'+esc(UI.msg||'')+'</p>'+(list?'<table><thead><tr><th>Nom</th><th>Type</th><th>Taille</th><th></th></tr></thead><tbody>'+list+'</tbody></table>':'<p class="lead">Aucun support de cours importé.</p>');
+const CAT_LABEL={lecon:'Leçon',exercice:'Exercice',preparation:'Fiche de préparation',repartition:'Fiche de répartition',corrige:'Corrigé'};
+const catOf=c=>c.cat||'lecon';
+function blobOf(c){
+const comma=c.data.indexOf(',');
+const bin=atob(c.data.slice(comma+1));
+const bytes=new Uint8Array(bin.length);
+for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+return new Blob([bytes],{type:c.mime||'application/octet-stream'});
 }
-function importCourses(files){
+function downloadCourse(id){
+const c=(S.courses||[]).find(x=>x.id===id);
+if(!c)return;
+const url=URL.createObjectURL(blobOf(c));
+const a=document.createElement('a');
+a.href=url;a.download=c.name;
+document.body.appendChild(a);a.click();a.remove();
+setTimeout(function(){URL.revokeObjectURL(url)},60000);
+}
+function pickFiles(dir,callback){
+const input=document.createElement('input');
+input.type='file';
+input.multiple=true;
+if(dir)input.setAttribute('webkitdirectory','');
+else input.accept='.pdf,.doc,.docx,.ppt,.pptx';
+input.style.display='none';
+document.body.appendChild(input);
+input.addEventListener('change',()=>{const files=input.files;input.remove();callback(files)});
+input.click();
+}
+function coursPreviewUI(){
+if(!UI.previewUrl)return '';
+const c=(S.courses||[]).find(x=>x.id===UI.previewId);
+const isPdf=c&&String(c.kind)==='pdf';
+return '<div class="tools"><b>'+esc(c?c.name:'')+'</b><button class="btn" data-act="closeprev">Fermer l’aperçu</button></div>'+(isPdf?'<iframe src="'+UI.previewUrl+'" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:10px"></iframe>':'<p class="lead">Aperçu disponible pour les PDF uniquement. Utilise Télécharger.</p>');
+}
+function editFormUI(){
+const c=(S.courses||[]).find(x=>x.id===UI.editId);
+if(!c)return '';
+const opts=Object.keys(CAT_LABEL).filter(k=>k!=='corrige').map(k=>'<option value="'+k+'"'+(k===catOf(c)?' selected':'')+'>'+CAT_LABEL[k]+'</option>').join('');
+return '<form data-form="coursedit" class="fg"><label>Nom<input name="name" value="'+esc(c.name)+'" required></label><label>Type<select name="cat">'+opts+'</select></label><div class="tools"><button class="btn pri" type="submit">Enregistrer</button><button class="btn" type="button" data-act="canceledit">Annuler</button></div></form>';
+}
+function courseTable(items,exo){
+if(!items.length)return '';
+return '<table><thead><tr><th>Nom</th><th>Type</th><th>Taille</th><th></th></tr></thead><tbody>'+items.map(c=>{
+ const corr=exo?(S.courses||[]).find(x=>x.parent===c.id):null;
+ let extra='';
+ if(exo){extra=(corr?'<button class="btn" data-act="consult" data-id="'+esc(corr.id)+'">Consulter le corrigé</button>':'')+'<button class="btn" data-act="addcorr" data-id="'+esc(c.id)+'">'+(corr?'Remplacer le corrigé':'Ajouter le corrigé')+'</button>';}
+ return '<tr><td>'+esc(c.name)+'</td><td>'+esc(CAT_LABEL[catOf(c)]||'')+'</td><td>'+Math.round(c.size/1024)+' Ko</td><td class="tools"><button class="btn" data-act="consult" data-id="'+esc(c.id)+'">Consulter</button><button class="btn" data-act="dlcourse" data-id="'+esc(c.id)+'">Télécharger</button><button class="btn" data-act="editcourse" data-id="'+esc(c.id)+'">Modifier</button><button class="btn dng" data-act="delcourse" data-id="'+esc(c.id)+'">Supprimer</button>'+extra+'</td></tr>';
+}).join('')+'</tbody></table>';
+}
+function coursListUI(cat,title){
+const items=(S.courses||[]).filter(c=>catOf(c)===cat);
+return coursPreviewUI()+editFormUI()+'<div class="tools"><button class="btn pri" data-act="goimport" data-cat="'+cat+'">Ajouter</button></div><p class="lead">'+esc(title)+' : '+items.length+' fichier(s)</p>'+courseTable(items,false)+(items.length?'':'<p class="lead">Aucun fichier pour le moment.</p>');
+}
+function exercicesUI(){
+const items=(S.courses||[]).filter(c=>catOf(c)==='exercice');
+return coursPreviewUI()+editFormUI()+'<div class="tools"><button class="btn pri" data-act="goimport" data-cat="exercice">Ajouter un exercice</button></div><p class="lead">Exercices : '+items.length+'</p>'+courseTable(items,true)+(items.length?'':'<p class="lead">Aucun exercice pour le moment.</p>');
+}
+function coursUI(){
+const cat=UI.coursCat||'lecon';
+const opts=Object.keys(CAT_LABEL).filter(k=>k!=='corrige').map(k=>'<option value="'+k+'"'+(k===cat?' selected':'')+'>'+CAT_LABEL[k]+'</option>').join('');
+const accept='.pdf,.doc,.docx,.ppt,.pptx';
+const all=(S.courses||[]).filter(c=>catOf(c)!=='corrige');
+return '<div class="fg"><label>Type de document<select data-bind="coursecat">'+opts+'</select></label><div class="tools"><button class="btn pri" data-act="addfiles">Ajouter des fichiers</button><button class="btn" data-act="adddir">Ajouter un dossier</button></div></div><p class="lead" role="status">'+esc(UI.msg||'')+'</p>'+coursPreviewUI()+editFormUI()+courseTable(all,true)+(all.length?'':'<p class="lead">Aucun support importé.</p>');
+}
+function importCourses(files,cat,parent){
 const list=Array.from(files||[]);
 const allowed=/\.(pdf|docx?|pptx?)$/i;
 const maxBytes=5*1024*1024;
 const ok=list.filter(f=>allowed.test(f.name)&&f.size<=maxBytes);
 const badType=list.filter(f=>!allowed.test(f.name)).length;
 const tooBig=list.filter(f=>allowed.test(f.name)&&f.size>maxBytes).length;
-if(!ok.length){UI.msg=list.length?'Aucun fichier valide (PDF, Word ou PowerPoint, 5 Mo maximum).':'Choisis au moins un fichier.';render();return}
+if(cat==='corrige'&&!parent){UI.msg='Choisis d’abord un exercice.';render();return}
+if(!ok.length){UI.msg=list.length?'Aucun fichier valide (PDF, Word ou PowerPoint, 5 Mo maximum).':'Aucun fichier choisi.';render();return}
 let done=0;
 ok.forEach(f=>{
  const reader=new FileReader();
  reader.onload=()=>{
   S.courses=S.courses||[];
-  S.courses.push({id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:f.name,kind:f.name.split('.').pop().toLowerCase(),mime:f.type||'application/octet-stream',size:f.size,data:reader.result,added:today()});
+  const item={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:f.name,kind:f.name.split('.').pop().toLowerCase(),mime:f.type||'application/octet-stream',size:f.size,data:reader.result,added:today(),cat:cat||'lecon'};
+  if(cat==='corrige')item.parent=parent;
+  S.courses.push(item);
   done++;
   if(done===ok.length){
    save();
-   UI.msg=ok.length+' support(s) importé(s)'+(badType?' · '+badType+' ignoré(s) (format non pris en charge)':'')+(tooBig?' · '+tooBig+' trop volumineux (5 Mo maximum)':'');
+   UI.msg=ok.length+' fichier(s) ajouté(s)'+(badType?' · '+badType+' ignoré(s) (format non pris en charge)':'')+(tooBig?' · '+tooBig+' trop volumineux (5 Mo maximum)':'');
    render();
   }
  };
@@ -417,24 +481,8 @@ ok.forEach(f=>{
 }
 function expDocsUI(){
 const list=S.courses||[];
-if(!list.length)return '<p class="lead">Aucun support de cours à télécharger. Importe-les depuis Cours → Importer des cours.</p>';
-return '<table><thead><tr><th>Nom</th><th>Type</th><th></th></tr></thead><tbody>'+list.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(String(c.kind).toUpperCase())+'</td><td><button class="btn" data-act="dlcourse" data-id="'+esc(c.id)+'">Télécharger</button></td></tr>').join('')+'</tbody></table>';
-}
-function downloadCourse(id){
-const c=(S.courses||[]).find(x=>x.id===id);
-if(!c)return;
-const comma=c.data.indexOf(',');
-const bin=atob(c.data.slice(comma+1));
-const bytes=new Uint8Array(bin.length);
-for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-const blob=new Blob([bytes],{type:c.mime||'application/octet-stream'});
-const url=URL.createObjectURL(blob);
-const a=document.createElement('a');
-a.href=url;a.download=c.name;
-document.body.appendChild(a);
-a.click();
-a.remove();
-setTimeout(function(){URL.revokeObjectURL(url)},60000);
+if(!list.length)return '<p class="lead">Aucun fichier à télécharger. Importe-les depuis Cours → Importer des cours.</p>';
+return '<table><thead><tr><th>Nom</th><th>Type</th><th></th></tr></thead><tbody>'+list.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(CAT_LABEL[catOf(c)]||'')+'</td><td><button class="btn" data-act="dlcourse" data-id="'+esc(c.id)+'">Télécharger</button></td></tr>').join('')+'</tbody></table>';
 }
 function themeUI(){
 const cur=(S&&S.theme)||'dark';
@@ -474,10 +522,10 @@ const items=[
 {id:'docs',label:'Documents officiels',icon:'shield',children:[{id:'idcard',label:'Carte d’identité scolaire'},{id:'cert',label:'Certificat de scolarité'},{id:'stucard',label:'Carte élève'},{id:'tpl',label:'Modèles'}]},
 {id:'edt',label:'Emploi du temps',icon:'clock',children:[{id:'ttg',label:'Global'},{id:'ttl',label:'Par niveau'}]},
 {id:'cycles',label:'Cycle scolaire',icon:'doc',children:[{id:'cy0',label:'Préscolaire'},{id:'cy1',label:'Primaire'},{id:'cy2',label:'Collège'},{id:'cy3',label:'Lycée'}]},
-{id:'cours',label:'Cours',icon:'doc',children:[{id:'coursimp',label:'Importer des cours'}]},
+{id:'cours',label:'Cours',icon:'doc',children:[{id:'coursimp',label:'Importer des cours'},{id:'lecons',label:'Leçons'},{id:'exercices',label:'Exercices'},{id:'fiches_prep',label:'Fiches de préparation'},{id:'fiches_rep',label:'Fiches de répartition'}]},
 {id:'params',label:'Paramètres',icon:'gear',children:[{h:'Mot de passe'},{id:'pwdmod',label:'Modifier'},{id:'pwdres',label:'Réinitialiser'},{id:'user',label:'Définir le nom d’utilisateur'},{h:'Langue'},{id:'lang',label:'Choisir la langue'},{h:'Synchronisation'},{id:'sync',label:'Synchroniser avec le PC'},{h:'Thème'},{id:'couleur',label:'Choisir le thème'},{h:'Classe'},{id:'clsadd',label:'Ajouter une classe'},{id:'clsedit',label:'Modifier une classe'},{id:'clsdel',label:'Supprimer une classe'},{h:'À propos'},{id:'about',label:'Nom et icône'}]}
 ];
-const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',coursimp:'Importer des cours',expdocs:'Exporter PDF, Word, PowerPoint',couleur:'Thème',sync:'Synchronisation',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
+const TITLES={dash:'Tableau de bord',liste:'Liste de classe',gf:'Filles et garçons',fiche:'Fiche élève',presence:'Présence',absences:'Absences',retards:'Retards',notes:'Notes individuelles',bulletin:'Bulletin individuel',imp:'Importer depuis Excel',exp:'Exporter vers Excel',imprimer:'Imprimer',pwdmod:'Modifier le mot de passe',pwdres:'Réinitialiser le mot de passe',lang:'Langue',clsadd:'Ajouter une classe',clsedit:'Modifier une classe',clsdel:'Supprimer une classe',about:'À propos',user:'Définir le nom d’utilisateur',idcard:'Carte d’identité scolaire',cert:'Certificat de scolarité',stucard:'Carte élève',ttg:'Emploi du temps global',ttl:'Emploi du temps par niveau',tpl:'Modèles de documents',coursimp:'Importer des cours',lecons:'Leçons',exercices:'Exercices',fiches_prep:'Fiches de préparation',fiches_rep:'Fiches de répartition',expdocs:'Exporter PDF, Word, PowerPoint',couleur:'Thème',sync:'Synchronisation',cy0:'Cycle scolaire : Préscolaire',cy1:'Cycle scolaire : Primaire',cy2:'Cycle scolaire : Collège',cy3:'Cycle scolaire : Lycée'};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const UI={cls:ALL[0],view:'dash',sel:'',edit:'',isNew:false,date:today(),tri:'1',ph:'',msg:'',ptype:'liste',subj:'Mathématiques',nsub:'',addSubj:false,pall:false,tdoc:'idcard',tedit:'',fl:'',fc:'',fs:'level',dscope:'one'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -963,7 +1011,7 @@ return '<div class="tools noprint"><select data-bind="ptype" aria-label="Documen
 },
 idcard(){return docUI('idcard')},
 cert(){return docUI('cert')},
-stucard(){return docUI('stucard')},couleur(){return themeUI()},coursimp(){return coursUI()},expdocs(){return expDocsUI()},sync(){return syncUI()},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
+stucard(){return docUI('stucard')},couleur(){return themeUI()},coursimp(){return coursUI()},lecons(){return coursListUI('lecon','Leçons')},exercices(){return exercicesUI()},fiches_prep(){return coursListUI('preparation','Fiches de préparation')},fiches_rep(){return coursListUI('repartition','Fiches de répartition')},expdocs(){return expDocsUI()},sync(){return syncUI()},cy0(){return cycleView(0)},cy1(){return cycleView(1)},cy2(){return cycleView(2)},cy3(){return cycleView(3)},
 tpl(){
 const doc=UI.tdoc,tl=tplList(doc),act=activeTpl(doc),cfg=DOCS[doc];
 const ed=UI.tedit?tl.find(x=>x.id===UI.tedit&&!x.def):null;
@@ -1118,7 +1166,15 @@ if(a==='cancelsubj'){UI.addSubj=false;render();return}
 if(a==='syncnow'){AndroidBridge.syncNow();UI.syncMsg='Synchronisation en cours…';render();return}
 if(a==='unpair'){AndroidBridge.unpair();UI.syncMsg='PC oublié.';render();return}
 if(a==='dlcourse'){downloadCourse(b.dataset.id);return}
-if(a==='delcourse'){S.courses=(S.courses||[]).filter(c=>c.id!==b.dataset.id);save();render();return}
+if(a==='delcourse'){const id=b.dataset.id;S.courses=(S.courses||[]).filter(c=>c.id!==id&&c.parent!==id);if(UI.previewId===id)UI.previewId=null;UI.previewUrl=null;save();render();return}
+if(a==='addfiles'){pickFiles(false,files=>importCourses(files,UI.coursCat||'lecon',null));return}
+if(a==='adddir'){pickFiles(true,files=>importCourses(files,UI.coursCat||'lecon',null));return}
+if(a==='goimport'){UI.coursCat=b.dataset.cat;go('coursimp');return}
+if(a==='consult'){const c=(S.courses||[]).find(x=>x.id===b.dataset.id);if(!c)return;if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewId=c.id;UI.previewUrl=URL.createObjectURL(blobOf(c));render();return}
+if(a==='closeprev'){if(UI.previewUrl)URL.revokeObjectURL(UI.previewUrl);UI.previewUrl=null;UI.previewId=null;render();return}
+if(a==='editcourse'){UI.editId=b.dataset.id;render();return}
+if(a==='canceledit'){UI.editId=null;render();return}
+if(a==='addcorr'){const parentId=b.dataset.id;pickFiles(false,files=>importCourses(files,'corrige',parentId));return}
 if(a==='theme'){S.theme=v;save();applyTheme();render();return}
 if(a==='addpar'){addParallel(Number(b.dataset.lv));return}
 if(a==='preset'){
@@ -1317,6 +1373,7 @@ if(v==='__all')UI.pall=true;
 else{UI.pall=false;UI.cls=v}
 }
 if(b==='ptype')UI.ptype=v;
+if(b==='coursecat'){UI.coursCat=v;return}
 if(b==='pm')setLevelMode(Number(e.target.dataset.lv),v);
 if(b==='subj')UI.subj=v;
 if(b==='date'&&v)UI.date=v;
@@ -1328,7 +1385,7 @@ view.addEventListener('submit',e=>{
 e.preventDefault();
 const d=Object.fromEntries(new FormData(e.target));
 const t=e.target.dataset.form;
-if(t==='course'){importCourses(e.target.elements.file.files);return}
+if(t==='coursedit'){const c=(S.courses||[]).find(x=>x.id===UI.editId);if(c){c.name=cleanName(d.name)||c.name;c.cat=d.cat||catOf(c)}UI.editId=null;save();UI.msg=OK;render();return}
 if(t==='pair'){AndroidBridge.pairWithCode(d.code||'',d.host||'');UI.syncMsg='Recherche du PC…';render();return}
 if(t==='cysubj'){addCycleSubject(e.target.dataset.cy,d.sname,d.scoef);return}
 if(t==='subj'){
