@@ -223,9 +223,26 @@ printHtmlFragment(parsed.body.innerHTML,css);
 }
 const CK='suivi.code';
 const KEY='suivi.v1';
-const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
-const lsSet=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
-const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const SUIVI_NATIVE=!!(window.chrome&&window.chrome.webview);
+const suiviCache=Object.assign({},window.__suiviPreload||{});
+const suiviPost=(method,args)=>{try{window.chrome.webview.postMessage(JSON.stringify({id:0,method:method,args:args}))}catch(e){}};
+const lsGet=k=>{
+if(Object.prototype.hasOwnProperty.call(suiviCache,k))return suiviCache[k];
+try{const v=localStorage.getItem(k);if(v!==null){suiviCache[k]=v;if(SUIVI_NATIVE)suiviPost('store.set',[k,v])}return v}catch(e){return null}
+};
+const lsSet=(k,v)=>{
+suiviCache[k]=v;
+if(SUIVI_NATIVE){suiviPost('store.set',[k,v]);return true}
+try{localStorage.setItem(k,v);return true}catch(e){return false}
+};
+const lsDel=k=>{
+delete suiviCache[k];
+try{localStorage.removeItem(k)}catch(e){}
+if(SUIVI_NATIVE)suiviPost('store.delete',[k]);
+};
+if(SUIVI_NATIVE){
+try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&!Object.prototype.hasOwnProperty.call(suiviCache,k)){const v=localStorage.getItem(k);suiviCache[k]=v;suiviPost('store.set',[k,v])}}}catch(e){}
+}
 let S=null;
 try{S=JSON.parse(lsGet(KEY))}catch(e){S=null}
 S=S||{students:[],notes:[],att:{}};
