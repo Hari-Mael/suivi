@@ -3,6 +3,18 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <queries>
+        <package android:name="cn.wps.moffice_eng" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.miui.gallery" />
+        <package android:name="com.sec.android.gallery3d" />
+        <package android:name="com.coloros.gallery3d" />
+        <package android:name="com.android.gallery3d" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+        </intent>
+    </queries>
+
     <application
         android:label="Suivi de classe"
         android:icon="@mipmap/ic_launcher"

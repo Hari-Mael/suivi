@@ -52,6 +52,17 @@ private const val SHIM_JS = """
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        private val GALLERY_PACKAGES = listOf(
+            "com.google.android.apps.photos",
+            "com.miui.gallery",
+            "com.sec.android.gallery3d",
+            "com.coloros.gallery3d",
+            "com.android.gallery3d"
+        )
+    }
+
+
     private lateinit var webView: WebView
     private lateinit var recordDb: RecordDb
     private lateinit var syncClient: SyncClient
@@ -232,7 +243,7 @@ class MainActivity : ComponentActivity() {
                         "file.delete" -> { fileStore.delete(args.getString(0)); null }
                         "file.pull" -> { fileSync.pull(args.getString(0)); null }
                         "file.push" -> { fileSync.push(args.getString(0)); null }
-                        "file.open" -> { openStored(args.getString(0), args.getString(1), args.getString(2)); null }
+                        "file.open" -> { openStored(args.getString(0), args.getString(1), args.getString(2), if (args.length() > 3) args.getString(3) else "others"); null }
                         "file.export" -> exportStored(args.getString(0), args.getString(1))
                         else -> throw IllegalArgumentException("Méthode inconnue")
                     }
@@ -256,17 +267,30 @@ class MainActivity : ComponentActivity() {
             return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         }
 
-        private fun openStored(id: String, name: String, mime: String) {
+        private fun openStored(id: String, name: String, mime: String, target: String) {
             val source = fileStore.finalFileOrThrow(id)
             val dir = File(cacheDir, "shared").apply { mkdirs() }
-            val target = File(dir, safeName(name))
-            source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output, 1024 * 1024) } }
-            val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", target)
-            val intent = Intent(Intent.ACTION_VIEW)
+            val copy = File(dir, safeName(name))
+            source.inputStream().use { input -> copy.outputStream().use { output -> input.copyTo(output, 1024 * 1024) } }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", copy)
+            val base = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, mime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (intent.resolveActivity(packageManager) == null) {
-                throw IllegalStateException("Aucune application installée pour ouvrir ce fichier.")
+            base.clipData = android.content.ClipData.newRawUri("", uri)
+            val intent: Intent = when (target) {
+                "wps" -> {
+                    val wps = Intent(base).setPackage("cn.wps.moffice_eng")
+                    if (wps.resolveActivity(packageManager) == null) {
+                        throw IllegalStateException("WPS Office n’est pas installé. Choisis « Autres applications ».")
+                    }
+                    wps
+                }
+                "gallery" -> {
+                    GALLERY_PACKAGES.map { Intent(base).setPackage(it) }
+                        .firstOrNull { it.resolveActivity(packageManager) != null }
+                        ?: throw IllegalStateException("Aucune application galerie trouvée. Choisis « Autres applications ».")
+                }
+                else -> Intent.createChooser(base, "Ouvrir avec")
             }
             runOnUiThread { startActivity(intent) }
         }
