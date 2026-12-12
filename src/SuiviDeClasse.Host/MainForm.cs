@@ -17,6 +17,7 @@ namespace SuiviDeClasse.Host
         private readonly WebView2 webView = new WebView2 { Dock = DockStyle.Fill };
         private readonly SqliteStudentStore store;
         private readonly KeyValueStore keyValues;
+        private readonly RecordStore recordStore;
         private readonly BridgeHost bridge;
 
         public MainForm()
@@ -32,7 +33,8 @@ namespace SuiviDeClasse.Host
             string databasePath = Path.Combine(dataDirectory, "suivi.db");
             store = new SqliteStudentStore(databasePath);
             keyValues = new KeyValueStore(databasePath);
-            bridge = new BridgeHost(store, new StudentRules(), keyValues);
+            recordStore = new RecordStore(databasePath);
+            bridge = new BridgeHost(store, new StudentRules(), keyValues, recordStore);
 
             Controls.Add(webView);
             Load += async (sender, args) => await InitializeSafelyAsync();
@@ -40,6 +42,7 @@ namespace SuiviDeClasse.Host
             {
                 store.Dispose();
                 keyValues.Dispose();
+                recordStore.Dispose();
             };
         }
 
@@ -68,7 +71,7 @@ namespace SuiviDeClasse.Host
 
             CoreWebView2 core = webView.CoreWebView2;
             await core.AddScriptToExecuteOnDocumentCreatedAsync(
-                "window.__suiviPreload = " + JsonConvert.SerializeObject(keyValues.GetAll()) + ";");
+                "window.__suiviPreload = " + JsonConvert.SerializeObject(keyValues.GetAll()) + "; window.__suiviRecords = " + JsonConvert.SerializeObject(recordStore.GetActive()) + ";");
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;

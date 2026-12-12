@@ -243,16 +243,73 @@ if(SUIVI_NATIVE)suiviPost('store.delete',[k]);
 if(SUIVI_NATIVE){
 try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&!Object.prototype.hasOwnProperty.call(suiviCache,k)){const v=localStorage.getItem(k);suiviCache[k]=v;suiviPost('store.set',[k,v])}}}catch(e){}
 }
-let S=null;
-try{S=JSON.parse(lsGet(KEY))}catch(e){S=null}
-S=S||{students:[],notes:[],att:{}};
+const RECORDS_FLAG='suivi.records.v1';
+const RECORD_KEYS=['students','notes','att','tpls'];
+let recSnap=new Map();
+let migratedFromBlob=false;
+const newNoteId=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const ensureNoteIds=st=>{(st.notes||[]).forEach(n=>{if(!n.id)n.id=newNoteId()})};
+const snapshotState=st=>{
+ const m=new Map();
+ (st.students||[]).forEach(x=>m.set('student\u0001'+x.id,JSON.stringify(x)));
+ (st.notes||[]).forEach(x=>m.set('note\u0001'+x.id,JSON.stringify(x)));
+ Object.keys(st.att||{}).forEach(k=>m.set('att\u0001'+k,JSON.stringify(st.att[k])));
+ (st.tpls||[]).forEach(x=>m.set('tpl\u0001'+x.id,JSON.stringify(x)));
+ Object.keys(st).forEach(k=>{if(RECORD_KEYS.indexOf(k)<0&&st[k]!==undefined)m.set('setting\u0001'+k,JSON.stringify(st[k]))});
+ return m;
+};
+const stateFromRecords=list=>{
+ const st={students:[],notes:[],att:{},tpls:[]};
+ list.forEach(r=>{
+  const d=JSON.parse(r.data);
+  if(r.type==='student')st.students.push(d);
+  else if(r.type==='note')st.notes.push(d);
+  else if(r.type==='att')st.att[r.id]=d;
+  else if(r.type==='tpl')st.tpls.push(d);
+  else if(r.type==='setting')st[r.id]=d;
+ });
+ return st;
+};
+const loadState=()=>{
+ if(!SUIVI_NATIVE){
+  let s=null;try{s=JSON.parse(lsGet(KEY))}catch(e){s=null}
+  return s||{students:[],notes:[],att:{}};
+ }
+ const list=Array.isArray(window.__suiviRecords)?window.__suiviRecords:[];
+ if(lsGet(RECORDS_FLAG)==='1'||list.length){
+  const st=stateFromRecords(list);
+  ensureNoteIds(st);
+  recSnap=snapshotState(st);
+  return st;
+ }
+ let legacy=null;try{legacy=JSON.parse(lsGet(KEY))}catch(e){legacy=null}
+ const st=legacy||{students:[],notes:[],att:{}};
+ ensureNoteIds(st);
+ recSnap=new Map();
+ migratedFromBlob=true;
+ return st;
+};
+let S=loadState();
 let lang=S.lang||'fr';
 const save=()=>{
-const ok=lsSet(KEY,JSON.stringify(S));
-const b=document.getElementById('saveerr');
-if(b)b.hidden=ok;
-return ok;
+ if(!SUIVI_NATIVE){
+  const ok=lsSet(KEY,JSON.stringify(S));
+  const b=document.getElementById('saveerr');
+  if(b)b.hidden=ok;
+  return ok;
+ }
+ ensureNoteIds(S);
+ const now=snapshotState(S);
+ const ops=[];
+ now.forEach((v,k)=>{if(recSnap.get(k)!==v){const p=k.split('\u0001');ops.push({t:p[0],i:p[1],d:v,x:false})}});
+ recSnap.forEach((v,k)=>{if(!now.has(k)){const p=k.split('\u0001');ops.push({t:p[0],i:p[1],d:null,x:true})}});
+ if(ops.length)suiviPost('records.apply',[ops]);
+ recSnap=now;
+ const b=document.getElementById('saveerr');
+ if(b)b.hidden=true;
+ return true;
 };
+if(migratedFromBlob){save();lsSet(RECORDS_FLAG,'1')}
 const icons={
 menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
 home:'<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',
